@@ -1,0 +1,14 @@
+node_modules
+.pnpm-store
+.next
+dist
+.turbo
+.git
+.env
+.env.*
+!.env.example
+docker/data
+exports
+tmp
+*.log
+*.docx

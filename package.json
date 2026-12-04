@@ -1,0 +1,30 @@
+{
+  "name": "ai-website-builder",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=22.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "clean": "turbo clean",
+    "db:generate": "pnpm --filter @builder/db db:generate",
+    "db:migrate": "pnpm --filter @builder/db db:migrate",
+    "db:push": "pnpm --filter @builder/db db:push",
+    "db:seed": "pnpm --filter @builder/db db:seed",
+    "db:studio": "pnpm --filter @builder/db db:studio",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down",
+    "docker:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "turbo": "^2.11.0",
+    "typescript": "^5.7.3"
+  }
+}

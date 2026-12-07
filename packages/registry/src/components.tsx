@@ -2660,6 +2660,8 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
           { label: "Hình chữ nhật", value: "rectangle" },
           { label: "Hình tròn / Oval", value: "circle" },
           { label: "Bo viên thuốc (Pill)", value: "pill" },
+          { label: "Tam giác", value: "triangle" },
+          { label: "Đường thẳng", value: "line" },
         ],
       },
       label: { type: "text", label: "Chữ bên trong (tùy chọn)" },
@@ -2679,29 +2681,85 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
     },
     render: ({ id, shapeType, label, visualStyle, frame, layer, puck }) => {
       const { isFreeformParent } = useFreeformParent();
+      const isLine = shapeType === "line";
+      const isTriangle = shapeType === "triangle";
+      const shapeFill = visualStyle?.backgroundColor ?? "#e0e7ff";
+      const lineThickness = Math.max(2, visualStyle?.borderWidth ?? 4);
       const shapeRadius =
         shapeType === "circle"
           ? "9999px"
           : shapeType === "pill"
             ? "9999px"
             : undefined;
+      const rootStyle = buildBlockRootStyle({
+        visualStyle,
+        frame,
+        layer,
+        isFreeformChild: isFreeformParent,
+        isEditing: puck.isEditing,
+        extra: {
+          ...(shapeRadius && !resolveCornerRadiusCss(visualStyle)
+            ? { borderRadius: shapeRadius }
+            : {}),
+          ...(isLine || isTriangle
+            ? {
+                background: "transparent",
+                backgroundImage: "none",
+                borderColor: "transparent",
+                borderWidth: 0,
+                boxShadow: "none",
+              }
+            : {}),
+          minHeight: isFreeformParent ? undefined : isLine ? "24px" : "96px",
+        },
+      });
+
+      if (isLine) {
+        return (
+          <div
+            id={id}
+            data-layer-locked={layer?.locked ? "true" : undefined}
+            style={rootStyle}
+            className={`flex items-center justify-center px-4 py-2 ${
+              isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
+            }`}
+          >
+            <div
+              className="w-full rounded-full"
+              style={{ height: `${lineThickness}px`, background: shapeFill }}
+            />
+          </div>
+        );
+      }
+
+      if (isTriangle) {
+        return (
+          <div
+            id={id}
+            data-layer-locked={layer?.locked ? "true" : undefined}
+            style={rootStyle}
+            className={`relative flex items-center justify-center p-4 text-center text-sm font-semibold text-slate-800 ${
+              isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
+            }`}
+          >
+            <div
+              aria-hidden="true"
+              className="absolute inset-0"
+              style={{
+                background: shapeFill,
+                clipPath: "polygon(50% 0%, 0% 100%, 100% 100%)",
+              }}
+            />
+            {label ? <span className="relative z-10 px-4">{label}</span> : null}
+          </div>
+        );
+      }
+
       return (
         <div
           id={id}
           data-layer-locked={layer?.locked ? "true" : undefined}
-          style={buildBlockRootStyle({
-            visualStyle,
-            frame,
-            layer,
-            isFreeformChild: isFreeformParent,
-            isEditing: puck.isEditing,
-            extra: {
-              ...(shapeRadius && !resolveCornerRadiusCss(visualStyle)
-                ? { borderRadius: shapeRadius }
-                : {}),
-              minHeight: isFreeformParent ? undefined : "96px",
-            },
-          })}
+          style={rootStyle}
           className={`flex items-center justify-center bg-indigo-100 p-4 text-sm font-semibold text-slate-800 ${
             isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
           }`}

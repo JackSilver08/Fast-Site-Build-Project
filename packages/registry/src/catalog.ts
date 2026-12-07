@@ -341,7 +341,7 @@ export type AccordionProps = z.infer<typeof AccordionPropsSchema>;
 
 export const ShapeBlockPropsSchema = z.object({
   id: z.string().optional(),
-  shapeType: z.enum(["rectangle", "circle", "pill"]).default("rectangle"),
+  shapeType: z.enum(["rectangle", "circle", "pill", "triangle", "line"]).default("rectangle"),
   label: z.string().max(80).optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
   frame: FrameSchema.optional(),

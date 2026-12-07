@@ -857,7 +857,7 @@ export function BuilderWorkspace({
   }, [codeBundle, selectedCodeTab]);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950">
+    <div className="jetb-studio-shell jetb-puck-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-950">
       {/* Top Builder Header (compact Canva-like toolbar) */}
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 text-xs text-slate-200">
         <div className="flex min-w-0 items-center gap-2">

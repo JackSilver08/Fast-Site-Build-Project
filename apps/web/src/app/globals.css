@@ -457,3 +457,106 @@ body:has(#frame-root) {
     grid-template-rows: min-content minmax(0, 1fr);
   }
 }
+
+/* Canva-like floating inspector. Keep the canvas width stable while the property panel floats above it. */
+.builder-puck-stage [class*="_PuckLayout-inner_"] {
+  position: relative;
+}
+
+.builder-puck-stage [class*="_Sidebar--right"] {
+  color-scheme: light;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.98) !important;
+  color: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.36) !important;
+  border-radius: 12px;
+  box-shadow:
+    0 22px 48px -24px rgba(15, 23, 42, 0.46),
+    0 8px 18px -12px rgba(15, 23, 42, 0.34);
+}
+
+.builder-puck-stage [class*="_Sidebar--right"] + [class*="_Sidebar-resizeHandle"] {
+  display: none !important;
+}
+
+.builder-puck-stage [class*="_Sidebar--right"] [class*="_SidebarSection_"] {
+  height: 100%;
+  min-height: 0;
+  border: 0;
+}
+
+.builder-puck-stage [class*="_Sidebar--right"] [class*="_SidebarSection-title"] {
+  display: none;
+}
+
+.builder-puck-stage [class*="_Sidebar--right"] [class*="_SidebarSection-content"] {
+  height: 100%;
+  min-height: 0;
+  padding: 0 !important;
+}
+
+.canva-inspector-shell {
+  scrollbar-color: rgba(100, 116, 139, 0.38) transparent;
+}
+
+.canva-inspector-shell input,
+.canva-inspector-shell textarea,
+.canva-inspector-shell select {
+  color-scheme: light;
+  min-width: 0;
+}
+
+.canva-grouped-fields-body > div {
+  min-width: 0;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+  background: #ffffff;
+}
+
+.canva-grouped-fields-body > div:last-child {
+  border-bottom: 0;
+}
+
+.canva-grouped-fields-body label,
+.canva-grouped-fields-body [class*="FieldLabel"] {
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.canva-grouped-fields-body input,
+.canva-grouped-fields-body textarea,
+.canva-grouped-fields-body select {
+  border-radius: 8px;
+}
+
+@media (min-width: 638px) {
+  .builder-puck-stage [class*="_PuckLayout--rightSideBarVisible"] [class*="_PuckLayout-inner_"] {
+    grid-template-columns: var(--puck-pluginbar-width) 0 var(--puck-frame-width) 0 !important;
+  }
+
+  .builder-puck-stage [class*="_PuckLayout--leftSideBarVisible"][class*="_PuckLayout--rightSideBarVisible"] [class*="_PuckLayout-inner_"] {
+    grid-template-columns: var(--puck-pluginbar-width) var(--puck-sidebar-left-width) var(--puck-frame-width) 0 !important;
+  }
+
+  .builder-puck-stage [class*="_Sidebar--right"] {
+    position: absolute !important;
+    top: 58px;
+    right: 16px;
+    bottom: 16px;
+    z-index: 35;
+    width: min(376px, calc(100vw - 112px));
+    max-height: calc(100% - 74px);
+  }
+}
+
+@media (max-width: 637px) {
+  .builder-puck-stage [class*="_Sidebar--right"] {
+    position: absolute !important;
+    right: 10px;
+    bottom: 76px;
+    left: 10px;
+    z-index: 35;
+    max-height: min(520px, 58vh);
+  }
+}

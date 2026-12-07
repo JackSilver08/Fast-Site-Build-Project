@@ -15,6 +15,12 @@ import { BsIcon, type BsIconName } from "./bs-icons";
 
 type FilterKind = "all" | "single" | "section";
 
+type QuickInsertAction = {
+  type: string;
+  label: string;
+  icon: BsIconName;
+};
+
 const COMPONENT_ICONS: Record<string, BsIconName> = {
   HeaderNavbar: "window",
   Footer: "layout-text-window",
@@ -48,6 +54,146 @@ const COMPONENT_ICONS: Record<string, BsIconName> = {
 function makeRandomId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
 }
+
+const PAGE_SHELL_TEMPLATE: EditableTemplatePreset = {
+  id: "tpl-website-shell",
+  name: "Trang 3 vùng",
+  description: "Header, vùng thiết kế tự do và Footer.",
+  badge: "Shell",
+  createBlocks: (idGen) => [
+    {
+      type: "HeaderNavbar",
+      props: {
+        id: idGen("header"),
+        brandText: "HagoPlant",
+        layout: "left-right",
+        sticky: true,
+        themeTone: "light",
+        navItems: [
+          {
+            type: "NavLink",
+            props: {
+              id: idGen("nav-home"),
+              label: "Trang chủ",
+              href: "/",
+              variant: "link",
+              interactions: [],
+            },
+          },
+          {
+            type: "NavLink",
+            props: {
+              id: idGen("nav-about"),
+              label: "Giới thiệu",
+              href: "#about",
+              variant: "link",
+              interactions: [],
+            },
+          },
+          {
+            type: "Button",
+            props: {
+              id: idGen("nav-cta"),
+              label: "Liên hệ",
+              variant: "primary",
+              interactions: [],
+            },
+          },
+        ],
+      },
+    },
+    {
+      type: "FreeformFrame",
+      props: {
+        id: idGen("body"),
+        title: "Body canvas",
+        minHeight: 640,
+        keepFreeformOnMobile: false,
+        visualStyle: { backgroundColor: "#ffffff" },
+        items: [
+          {
+            type: "Heading",
+            props: {
+              id: idGen("heading"),
+              text: "Tiêu đề mục mới",
+              level: "h1",
+              visualStyle: {
+                fontSize: 44,
+                fontWeight: "800",
+                lineHeight: 1.12,
+                textColor: "#111827",
+              },
+              frame: { x: 64, y: 72, w: 560, h: 104, rotate: 0 },
+            },
+          },
+          {
+            type: "TextBlock",
+            props: {
+              id: idGen("text"),
+              content: "Kéo thả chữ, ảnh, nút và hình khối để dựng bố cục trực tiếp trên canvas.",
+              visualStyle: {
+                fontSize: 17,
+                lineHeight: 1.6,
+                textColor: "#475569",
+              },
+              frame: { x: 64, y: 190, w: 500, h: 92, rotate: 0 },
+            },
+          },
+          {
+            type: "Button",
+            props: {
+              id: idGen("button"),
+              label: "Bắt đầu",
+              variant: "primary",
+              interactions: [],
+              frame: { x: 64, y: 312, w: 160, h: 48, rotate: 0 },
+            },
+          },
+          {
+            type: "ShapeBlock",
+            props: {
+              id: idGen("shape"),
+              shapeType: "rectangle",
+              label: "",
+              visualStyle: {
+                backgroundColor: "#dcfce7",
+                radiusTL: 24,
+                radiusTR: 24,
+                radiusBR: 24,
+                radiusBL: 24,
+              },
+              frame: { x: 680, y: 74, w: 320, h: 220, rotate: 0 },
+            },
+          },
+        ],
+      },
+    },
+    {
+      type: "Footer",
+      props: {
+        id: idGen("footer"),
+        brandName: "HagoPlant",
+        copyright: "© 2026 HagoPlant. All rights reserved.",
+        links: [],
+      },
+    },
+  ],
+};
+
+const STRUCTURE_ACTIONS: QuickInsertAction[] = [
+  { type: "HeaderNavbar", label: "Header", icon: "window" },
+  { type: "FreeformFrame", label: "Body canvas", icon: "bounding-box" },
+  { type: "Footer", label: "Footer", icon: "layout-text-window" },
+];
+
+const BASIC_OBJECT_ACTIONS: QuickInsertAction[] = [
+  { type: "Heading", label: "Tiêu đề", icon: "card-heading" },
+  { type: "TextBlock", label: "Văn bản", icon: "type" },
+  { type: "ImageBlock", label: "Ảnh", icon: "image" },
+  { type: "Button", label: "Nút", icon: "hand-index" },
+  { type: "ShapeBlock", label: "Shape", icon: "circle-square" },
+  { type: "IconBlock", label: "Icon", icon: "stars" },
+];
 
 export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
   const getPuck = useGetPuck();
@@ -222,6 +368,70 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
 
       {/* Scrollable Catalog */}
       <div className="flex-1 space-y-2.5 overflow-y-auto p-2.5">
+        {!normalizedQuery && (
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2 shadow-2xs">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <BsIcon name="bounding-box" className="h-3.5 w-3.5 text-blue-600" />
+                <span className="truncate text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                  Bộ khung website
+                </span>
+              </div>
+              {filterKind !== "single" && (
+                <button
+                  type="button"
+                  onClick={() => handleInsertTemplate(PAGE_SHELL_TEMPLATE)}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-blue-700"
+                  title="Tạo trang gồm Header, Body canvas và Footer"
+                >
+                  <BsIcon name="plus-lg" className="h-3 w-3" />
+                  <span>3 vùng</span>
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {STRUCTURE_ACTIONS.map((action) => (
+                <button
+                  key={action.type}
+                  type="button"
+                  onClick={() => handleQuickInsertComponent(action.type)}
+                  className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-center text-[10px] font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
+                  title={`Chèn ${action.label}`}
+                >
+                  <BsIcon name={action.icon} className="h-4 w-4" />
+                  <span className="leading-tight">{action.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!normalizedQuery && filterKind !== "section" && (
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-2 shadow-2xs">
+            <div className="flex items-center gap-1.5">
+              <BsIcon name="stars" className="h-3.5 w-3.5 text-indigo-600" />
+              <span className="text-[11px] font-bold uppercase tracking-wide text-slate-700">
+                Đối tượng cơ bản
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {BASIC_OBJECT_ACTIONS.map((action) => (
+                <button
+                  key={action.type}
+                  type="button"
+                  onClick={() => handleQuickInsertComponent(action.type)}
+                  className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-center text-[10px] font-semibold text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                  title={`Chèn ${action.label}`}
+                >
+                  <BsIcon name={action.icon} className="h-4 w-4" />
+                  <span className="leading-tight">{action.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Editable Templates Section */}
         {filteredTemplates.length > 0 && (
           <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/40 p-2">

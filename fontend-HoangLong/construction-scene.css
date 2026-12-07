@@ -1,0 +1,123 @@
+.construction-shell {
+  filter: drop-shadow(0 22px 35px rgba(2, 6, 23, .48));
+}
+.construction-viewport {
+  width: 100%;
+  aspect-ratio: 520 / 465;
+  border-radius: 22px;
+  cursor: grab;
+  touch-action: none;
+}
+.construction-viewport:active { cursor: grabbing; }
+.construction-viewport canvas { display: block; width: 100%; height: 100%; }
+.construction-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 36px;
+  margin: -14px 0 0;
+  position: relative;
+  z-index: 2;
+}
+.construction-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.construction-status {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 34px;
+  line-height: 18px;
+  padding: 7px 10px;
+  border: 1px solid rgba(150, 183, 255, .25);
+  border-radius: 10px;
+  background: rgba(16, 26, 44, .88);
+  color: #dbe7ff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.construction-toolbar button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #a2bbff77;
+  border-radius: 10px;
+  background: #4f75ff;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .2s, transform .2s;
+}
+.construction-toolbar button:hover { background: #678bff; transform: translateY(-1px); }
+.construction-toolbar button:disabled { cursor: not-allowed; opacity: .48; transform: none; }
+.construction-toolbar .construction-meteor-button {
+  width: 114px;
+  background: #a94d2d;
+  border-color: #ffc47c88;
+}
+.construction-toolbar .construction-meteor-button:hover:not(:disabled) { background: #c56537; }
+.construction-toolbar .construction-loop-button {
+  width: 82px;
+  background: rgba(24, 42, 74, .92);
+}
+.construction-toolbar button:last-child {
+  width: 74px;
+}
+.construction-toolbar button:focus-visible { outline: 3px solid #ffe38a; outline-offset: 2px; }
+.construction-hint {
+  margin: 7px 0 0;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  color: #9fb0c7;
+  font-size: 10px;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .construction-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    gap: 6px;
+    margin-top: -8px;
+  }
+  .construction-status {
+    flex: none;
+    width: 100%;
+    height: 32px;
+    padding: 6px 10px;
+  }
+  .construction-actions {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .construction-toolbar button,
+  .construction-toolbar .construction-meteor-button,
+  .construction-toolbar .construction-loop-button,
+  .construction-toolbar button:last-child {
+    flex: 1 1 0;
+    width: auto;
+    height: 32px;
+    padding: 0 6px;
+    font-size: 10px;
+  }
+  .construction-hint { margin-bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .construction-toolbar button { transition: none; }
+}

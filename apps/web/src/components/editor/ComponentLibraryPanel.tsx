@@ -186,6 +186,14 @@ const STRUCTURE_ACTIONS: QuickInsertAction[] = [
   { type: "Footer", label: "Footer", icon: "layout-text-window" },
 ];
 
+const SHAPE_PRESETS: Array<{ shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line"; label: string; icon: BsIconName }> = [
+  { shapeType: "rectangle", label: "Hình chữ nhật", icon: "square" },
+  { shapeType: "circle", label: "Hình tròn", icon: "circle" },
+  { shapeType: "pill", label: "Hình bo tròn", icon: "capsule" },
+  { shapeType: "triangle", label: "Hình tam giác", icon: "triangle" },
+  { shapeType: "line", label: "Đường thẳng", icon: "slash" },
+];
+
 const BASIC_OBJECT_ACTIONS: QuickInsertAction[] = [
   { type: "Heading", label: "Tiêu đề", icon: "card-heading" },
   { type: "TextBlock", label: "Văn bản", icon: "type" },
@@ -269,6 +277,30 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
         iframe?.contentDocument?.getElementById(blockId);
       el?.scrollIntoView({ behavior: "smooth", block: "center" });
     }, 80);
+  };
+
+  const handleInsertShape = (shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line") => {
+    const api = getPuck();
+    const current = api.getData();
+    const content = Array.isArray(current.content) ? current.content as Array<{ type: string }> : [];
+    const count = content.filter((item) => item.type === "ShapeBlock").length;
+    api.dispatch({
+      type: "insert",
+      componentType: "ShapeBlock",
+      destinationIndex: content.length,
+      props: {
+        id: makeRandomId("shape"),
+        shapeType,
+        label: SHAPE_PRESETS.find((item) => item.shapeType === shapeType)?.label ?? "Hình khối",
+        visualStyle: {
+          backgroundColor: "#dbeafe",
+          borderColor: "#3b82f6",
+          borderWidth: 1,
+          borderRadius: shapeType === "pill" ? 999 : 0,
+        },
+        frame: { x: 48 + (count % 4) * 28, y: 48 + (count % 4) * 28, w: 160, h: 120, rotate: 0 },
+      },
+    });
   };
 
   const handleQuickInsertComponent = (componentType: string) => {

@@ -87,8 +87,24 @@ export async function renderFullStaticSite(params: {
 }): Promise<CompiledStaticSite> {
   const { pages, theme } = params;
 
+  const pagesForHtml = theme?.fontFamily
+    ? pages.map((p) => ({
+        ...p,
+        data: {
+          ...p.data,
+          root: {
+            ...p.data.root,
+            props: {
+              ...p.data.root?.props,
+              themeFontFamily: theme.fontFamily,
+            },
+          },
+        },
+      }))
+    : pages;
+
   const htmlFiles = compileProjectHtmlPages({
-    pages,
+    pages: pagesForHtml,
     renderPageMarkup: (data: CanonicalPuckData) =>
       renderToStaticMarkup(
         React.createElement(PuckRender, {

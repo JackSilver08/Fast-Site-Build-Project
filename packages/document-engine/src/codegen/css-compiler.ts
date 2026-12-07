@@ -75,6 +75,23 @@ export async function compileProjectCss(params: {
   } = params;
 
   const customRules: string[] = [];
+  if (theme?.fontFamily || theme?.backgroundColor || theme?.textColor) {
+    const bodyDecls: string[] = [];
+    if (theme.fontFamily) {
+      bodyDecls.push(
+        `font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;`
+      );
+    }
+    if (theme.backgroundColor && /^#[0-9a-fA-F]{3,8}$/.test(theme.backgroundColor)) {
+      bodyDecls.push(`background-color: ${theme.backgroundColor};`);
+    }
+    if (theme.textColor && /^#[0-9a-fA-F]{3,8}$/.test(theme.textColor)) {
+      bodyDecls.push(`color: ${theme.textColor};`);
+    }
+    if (bodyDecls.length > 0) {
+      customRules.push(`body { ${bodyDecls.join(" ")} }`);
+    }
+  }
   for (const page of pages) {
     walkDocumentBlocks(page.data, (block) => {
       if (block.props?.id && block.props?.responsiveStyle) {
@@ -83,6 +100,35 @@ export async function compileProjectCss(params: {
           block.props.responsiveStyle
         );
         if (css) customRules.push(css);
+      }
+      if (block.props?.id && block.props?.visualStyle) {
+        const visualCss = compileResponsiveStyleCss(
+          block.props.id,
+          block.props.visualStyle
+        );
+        if (visualCss) customRules.push(visualCss);
+      }
+      if (
+        block.props?.id &&
+        block.type === "HeroSection" &&
+        block.props?.ctaStyle
+      ) {
+        const ctaCss = compileResponsiveStyleCss(
+          `${block.props.id}-cta`,
+          block.props.ctaStyle
+        );
+        if (ctaCss) customRules.push(ctaCss);
+      }
+      if (
+        block.props?.id &&
+        block.type === "ContactForm" &&
+        typeof block.props?.buttonColor === "string" &&
+        /^#[0-9a-fA-F]{3,8}$/.test(block.props.buttonColor.trim())
+      ) {
+        const btnColor = block.props.buttonColor.trim();
+        customRules.push(
+          `#${block.props.id} button[type="submit"] { background-color: ${btnColor}; border-color: ${btnColor}; }`
+        );
       }
     });
   }

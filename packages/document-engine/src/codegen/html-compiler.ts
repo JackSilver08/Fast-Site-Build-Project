@@ -64,12 +64,42 @@ export function compileProjectHtmlPages(params: {
       page.data.root?.props?.title || page.title || "Website"
     );
 
+    const collectedFonts = new Set<string>();
+    const scanFonts = (node: unknown): void => {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(scanFonts);
+        return;
+      }
+      const rec = node as Record<string, unknown>;
+      if (typeof rec.fontFamily === "string" && rec.fontFamily.trim()) {
+        collectedFonts.add(rec.fontFamily.trim());
+      }
+      if (typeof rec.themeFontFamily === "string" && rec.themeFontFamily.trim()) {
+        collectedFonts.add(rec.themeFontFamily.trim());
+      }
+      Object.values(rec).forEach(scanFonts);
+    };
+    scanFonts(page.data);
+    const nonDefaultFonts = Array.from(collectedFonts).filter(
+      (f) => f && f !== "system-ui"
+    );
+    const googleFontsTags =
+      nonDefaultFonts.length > 0
+        ? `\n  <link rel="preconnect" href="https://fonts.googleapis.com" />\n  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?${nonDefaultFonts
+            .map(
+              (f) =>
+                `family=${encodeURIComponent(f).replace(/%20/g, "+")}:wght@400;500;600;700;800`
+            )
+            .join("&")}&display=swap" />`
+        : "";
+
     const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(pageTitle)}</title>
+  <title>${escapeHtml(pageTitle)}</title>${googleFontsTags}
   <link rel="stylesheet" href="${cssHref}" />
 </head>
 <body data-page-route="${escapeHtml(page.route)}">

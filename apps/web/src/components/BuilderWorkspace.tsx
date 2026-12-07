@@ -1,17 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Puck, type Data } from "@puckeditor/core";
 import "@puckeditor/core/dist/index.css";
 import {
+  DEFAULT_THEME_TOKENS,
   extractFlowTargetsFromDocument,
+  GOOGLE_FONT_OPTIONS,
   PuckRender,
   puckConfig,
   setFlowEditorContext,
   type CanonicalPuckData,
   type PreviewRuntimeHandlers,
+  type ThemeTokens,
 } from "@builder/registry/puck";
+import { FloatingComponentOverlay } from "@/components/editor/FloatingToolbar";
+import { createCanvaPlugins } from "@/components/editor/CanvaLeftRail";
 import {
   AlertCircle,
   ArrowLeft,
@@ -44,7 +49,63 @@ export interface WorkspacePageItem {
 interface BuilderWorkspaceProps {
   projectId: string;
   projectName: string;
+  initialTheme?: Partial<ThemeTokens>;
   initialPages: WorkspacePageItem[];
+}
+
+const GOOGLE_FONTS_HREF = `https://fonts.googleapis.com/css2?${GOOGLE_FONT_OPTIONS.map(
+  (f) => `family=${encodeURIComponent(f.value).replace(/%20/g, "+")}:wght@400;500;600;700;800`
+).join("&")}&display=swap`;
+
+const WorkspaceThemeContext = createContext<ThemeTokens>(DEFAULT_THEME_TOKENS);
+
+function IframeThemeSync({
+  document: iframeDoc,
+  children,
+}: {
+  document?: Document;
+  children: ReactNode;
+}) {
+  const theme = useContext(WorkspaceThemeContext);
+
+  useEffect(() => {
+    const doc = iframeDoc;
+    if (!doc?.head) return;
+
+    const fontLinkId = "canva-builder-google-fonts";
+    if (!doc.getElementById(fontLinkId)) {
+      const link = doc.createElement("link");
+      link.id = fontLinkId;
+      link.rel = "stylesheet";
+      link.href = GOOGLE_FONTS_HREF;
+      doc.head.appendChild(link);
+    }
+
+    const themeStyleId = "canva-builder-theme-tokens";
+    let styleEl = doc.getElementById(themeStyleId) as HTMLStyleElement | null;
+    if (!styleEl) {
+      styleEl = doc.createElement("style");
+      styleEl.id = themeStyleId;
+      doc.head.appendChild(styleEl);
+    }
+
+    styleEl.textContent = `
+      :root {
+        --primary-color: ${theme.primaryColor};
+        --bg-color: ${theme.backgroundColor};
+        --text-color: ${theme.textColor};
+        --font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
+        --radius: ${theme.borderRadius};
+      }
+      body {
+        font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
+        background-color: ${theme.backgroundColor};
+        color: ${theme.textColor};
+      }
+    `;
+  }, [iframeDoc, theme]);
+
+  return <>{children}</>;
 }
 
 interface CodePreviewBundle {
@@ -67,9 +128,97 @@ interface ToastItem {
 export function BuilderWorkspace({
   projectId,
   projectName,
+  initialTheme,
   initialPages,
 }: BuilderWorkspaceProps) {
   const router = useRouter();
+  const [theme, setTheme] = useState<ThemeTokens>(() => ({
+    ...DEFAULT_THEME_TOKENS,
+    ...(initialTheme ?? {}),
+  }));
+  const themeSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestThemeRef = useRef<ThemeTokens>(theme);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const fontLinkId = "canva-host-google-fonts";
+    if (!document.getElementById(fontLinkId)) {
+      const link = document.createElement("link");
+      link.id = fontLinkId;
+      link.rel = "stylesheet";
+      link.href = GOOGLE_FONTS_HREF;
+      document.head.appendChild(link);
+    }
+  }, []);
+
+  const persistThemeNow = useCallback(
+    async (targetTheme: ThemeTokens, keepalive = false) => {
+      try {
+        await fetch(`/api/v1/projects/${projectId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          keepalive,
+          body: JSON.stringify({ themeJson: targetTheme }),
+        });
+      } catch {
+        // Silent retry happens on next theme change
+      }
+    },
+    [projectId]
+  );
+
+  const handleUpdateTheme = useCallback(
+    (nextTheme: ThemeTokens) => {
+      setTheme(nextTheme);
+      latestThemeRef.current = nextTheme;
+      if (themeSaveTimerRef.current) {
+        clearTimeout(themeSaveTimerRef.current);
+      }
+      themeSaveTimerRef.current = setTimeout(() => {
+        void persistThemeNow(latestThemeRef.current);
+      }, 450);
+    },
+    [persistThemeNow]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (themeSaveTimerRef.current) {
+        clearTimeout(themeSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  const canvaPlugins = useMemo(
+    () =>
+      createCanvaPlugins({
+        projectId,
+        theme,
+        onChangeTheme: handleUpdateTheme,
+      }),
+    [projectId, theme, handleUpdateTheme]
+  );
+
+  const puckOverrides = useMemo(
+    () => ({
+      headerActions: () => <></>,
+      componentOverlay: (overlayProps: {
+        children: ReactNode;
+        hover: boolean;
+        isSelected: boolean;
+        componentId: string;
+        componentType: string;
+      }) => <FloatingComponentOverlay {...overlayProps} />,
+      iframe: ({
+        children,
+        document: iframeDoc,
+      }: {
+        children: ReactNode;
+        document?: Document;
+      }) => <IframeThemeSync document={iframeDoc}>{children}</IframeThemeSync>,
+    }),
+    []
+  );
   const [pagesList, setPagesList] = useState<WorkspacePageItem[]>(initialPages);
   const homePage =
     initialPages.find((p) => p.isHome) ?? initialPages[0]!;
@@ -429,6 +578,11 @@ export function BuilderWorkspace({
       if (renamePromiseRef.current) {
         await renamePromiseRef.current;
       }
+      if (themeSaveTimerRef.current) {
+        clearTimeout(themeSaveTimerRef.current);
+        themeSaveTimerRef.current = null;
+        await persistThemeNow(latestThemeRef.current, true);
+      }
       if (isDirtyRef.current || isSavingRef.current) {
         await persistDocument({ note: "Flush before exit" });
       }
@@ -448,6 +602,7 @@ export function BuilderWorkspace({
         body: JSON.stringify({
           activeDocumentId: activePage.documentId,
           activeData: data,
+          activeTheme: theme,
         }),
       });
       if (res.ok) {
@@ -467,6 +622,11 @@ export function BuilderWorkspace({
     setIsExporting(true);
 
     try {
+      if (themeSaveTimerRef.current) {
+        clearTimeout(themeSaveTimerRef.current);
+        themeSaveTimerRef.current = null;
+        await persistThemeNow(latestThemeRef.current);
+      }
       if (isDirtyRef.current || isSavingRef.current) {
         await persistDocument({ note: "Flush before export" });
       }
@@ -779,24 +939,26 @@ export function BuilderWorkspace({
       )}
 
       {/* Main Stage */}
-      <div className="flex min-h-0 flex-1">
-        <div className="relative min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           {viewMode === "edit" && (
-            <Puck
-              key={activePage.documentId}
-              config={puckConfig}
-              data={data}
-              headerTitle={`${activePage.title} (${activePage.route})`}
-              iframe={{
-                enabled: true,
-                waitForStyles: false,
-                syncHostStyles: true,
-              }}
-              onChange={handleEditorChange}
-              overrides={{
-                headerActions: () => <></>,
-              }}
-            />
+            <WorkspaceThemeContext.Provider value={theme}>
+              <Puck
+                key={activePage.documentId}
+                config={puckConfig}
+                data={data}
+                height="100%"
+                headerTitle={`${activePage.title} (${activePage.route})`}
+                plugins={canvaPlugins}
+                iframe={{
+                  enabled: true,
+                  waitForStyles: false,
+                  syncHostStyles: true,
+                }}
+                onChange={handleEditorChange}
+                overrides={puckOverrides}
+              />
+            </WorkspaceThemeContext.Provider>
           )}
 
           {viewMode === "preview" && (
@@ -860,11 +1022,16 @@ export function BuilderWorkspace({
               {/* Preview Canvas */}
               <div
                 ref={previewScrollRef}
-                className="relative flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6"
+                className="relative min-h-0 flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6"
               >
                 <div
                   key={`${activePreviewPage.id}-${previewRefreshKey}`}
-                  className={`mx-auto min-h-full overflow-hidden rounded-xl bg-white text-slate-900 shadow-2xl transition-all ${
+                  style={{
+                    fontFamily: `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`,
+                    backgroundColor: theme.backgroundColor,
+                    color: theme.textColor,
+                  }}
+                  className={`mx-auto min-h-full overflow-hidden rounded-xl shadow-2xl transition-all ${
                     previewViewport === "mobile"
                       ? "max-w-[390px]"
                       : previewViewport === "tablet"

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import type { Data } from "@puckeditor/core";
+import type { ThemeTokens } from "@builder/registry";
 import { and, asc, db, desc, documents, eq, pages, projects } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
 import {
@@ -99,6 +100,7 @@ export default async function EditorPage({
     <BuilderWorkspace
       projectId={project.id}
       projectName={project.name}
+      initialTheme={project.themeJson as Partial<ThemeTokens> | undefined}
       initialPages={initialPages}
     />
   );

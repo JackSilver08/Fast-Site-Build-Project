@@ -35,6 +35,7 @@ export default async function handler(
   const body = (req.body ?? {}) as {
     activeDocumentId?: string;
     activeData?: CanonicalPuckData;
+    activeTheme?: Partial<ThemeTokens>;
   };
 
   const rows = await db
@@ -65,7 +66,9 @@ export default async function handler(
   try {
     const bundle = await compileProjectBundle({
       pages: codegenPages,
-      theme: project.themeJson as Partial<ThemeTokens>,
+      theme:
+        body.activeTheme ??
+        (project.themeJson as Partial<ThemeTokens>),
     });
 
     return res.status(200).json(bundle);

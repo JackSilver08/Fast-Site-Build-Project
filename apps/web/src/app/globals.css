@@ -438,3 +438,22 @@ body:has(#frame-root) {
   .sakura-canopy-fallback { opacity: 1 !important; transition: none; }
   .sakura-auth-stage .winter-auth-card, .sakura-auth-stage .construction-shell { transition: none; }
 }
+
+/* Fix Puck 100dvh overflow when nested below the 48px Builder header */
+.builder-puck-stage .Puck,
+.builder-puck-stage [class*="_PuckLayout_"] {
+  height: 100%;
+  min-height: 0;
+}
+
+.builder-puck-stage [class*="_Sidebar_"],
+.builder-puck-stage [class*="_PuckCanvas_"],
+.builder-puck-stage [class*="_PuckLayout-nav_"] {
+  min-height: 0;
+}
+
+@media (min-width: 638px) {
+  .builder-puck-stage [class*="_PuckLayout-inner_"] {
+    grid-template-rows: min-content minmax(0, 1fr);
+  }
+}

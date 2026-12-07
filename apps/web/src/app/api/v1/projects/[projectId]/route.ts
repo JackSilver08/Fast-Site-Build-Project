@@ -3,9 +3,18 @@ import { z } from "zod";
 import { and, db, documents, eq, pages, projects } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
 
+const ThemePatchSchema = z.object({
+  primaryColor: z.string().max(40).optional(),
+  backgroundColor: z.string().max(40).optional(),
+  textColor: z.string().max(40).optional(),
+  fontFamily: z.string().max(80).optional(),
+  borderRadius: z.string().max(30).optional(),
+});
+
 const UpdateProjectSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   status: z.enum(["draft", "building", "ready", "archived"]).optional(),
+  themeJson: ThemePatchSchema.optional(),
 });
 
 export async function GET(
@@ -63,7 +72,11 @@ export async function PATCH(
   const [updated] = await db
     .update(projects)
     .set({
-      ...parsed.data,
+      ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
+      ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+      ...(parsed.data.themeJson !== undefined
+        ? { themeJson: parsed.data.themeJson }
+        : {}),
       updatedAt: new Date(),
     })
     .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)))

@@ -13,8 +13,10 @@ import {
   ColumnsPropsSchema,
   ContactFormPropsSchema,
   ContainerPropsSchema,
+  DEFAULT_CONTACT_FORM_FIELDS,
   DividerPropsSchema,
   FeaturesPropsSchema,
+  FlexBoxPropsSchema,
   FooterPropsSchema,
   HeaderNavbarPropsSchema,
   HeadingPropsSchema,
@@ -33,6 +35,7 @@ import {
   type ContainerProps,
   type DividerProps,
   type FeaturesProps,
+  type FlexBoxProps,
   type FooterProps,
   type HeaderNavbarProps,
   type HeadingProps,
@@ -45,9 +48,16 @@ import {
   type TabsSectionProps,
   type TextBlockProps,
 } from "./catalog";
+import { createColorPickerField } from "./fields/color-field";
+import { createFormFieldsBuilder } from "./fields/form-builder-field";
+import { createSlotManagerField } from "./fields/slot-manager-field";
+import { createSpacingBoxField } from "./fields/spacing-box-field";
+import { createTypographyField } from "./fields/typography-field";
 import { createFlowEditorField } from "./flow-field";
 import { handleElementClickFlow } from "./flow-runtime";
 import { describeFlowsBadge } from "./flow-schema";
+import { InlineText } from "./inline-edit";
+import { getElementStyleObject } from "./style-schema";
 import type { RegistryComponentDefinition } from "./types";
 
 interface TypedPuckConfig<TProps extends DefaultComponentProps> {
@@ -83,14 +93,14 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
   label: "Nút điều hướng (NavLink)",
   category: "navigation",
   aiDescription:
-    "Navigation link or button inside Header/Footer with configurable Click Flow.",
+    "Navigation link or button inside Header/Footer with customizable colors, font size, and Click Flow.",
   exportKind: "client-interactive",
   propsSchema: NavLinkPropsSchema,
   puckConfig: {
     label: "Nút điều hướng",
     fields: {
       label: { type: "text", label: "Nhãn nút" },
-      href: { type: "text", label: "Href fallback (khi không dùng Flow)" },
+      href: { type: "text", label: "Href fallback" },
       variant: {
         type: "select",
         label: "Kiểu hiển thị",
@@ -100,6 +110,11 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
           { label: "Nút viền (Outline)", value: "outline" },
         ],
       },
+      visualStyle: createSpacingBoxField("Màu sắc, cỡ chữ & bo góc nút", {
+        showPadding: true,
+        showRadius: true,
+        showShadow: false,
+      }),
       interactions: createFlowEditorField("Flow khi nhấn nút"),
     },
     defaultProps: {
@@ -108,24 +123,30 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
       variant: "link",
       interactions: [],
     },
-    render: ({ id, label, href, variant, interactions, puck }) => {
+    render: ({ id, label, href, variant, visualStyle, interactions, puck }) => {
       const flowBadge = puck.isEditing ? describeFlowsBadge(interactions) : null;
       const cls =
         variant === "pill"
-          ? "inline-flex items-center rounded-lg bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#3d64f5]"
+          ? "inline-flex items-center rounded-lg bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
           : variant === "outline"
             ? "inline-flex items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-            : "inline-flex items-center px-2 py-1 text-sm font-medium text-slate-700 transition hover:text-[#4f75ff]";
+            : "inline-flex items-center px-2 py-1 text-sm font-medium transition hover:text-[#4f75ff]";
 
       return (
         <a
           id={id}
           href={href || "#"}
           data-flow-el="true"
+          style={getElementStyleObject(visualStyle)}
           onClick={(e) => handleElementClickFlow(e, interactions, puck)}
           className={cls}
         >
-          <span>{label}</span>
+          <InlineText
+            value={label}
+            isEditing={puck.isEditing}
+            componentId={id}
+            propName="label"
+          />
           <FlowEditBadge label={flowBadge} />
         </a>
       );
@@ -139,7 +160,7 @@ export const headerNavbarComponent =
     label: "Header Navbar",
     category: "navigation",
     aiDescription:
-      "Top website navigation bar with brand title and a horizontal slot for NavLink or Button items.",
+      "Top website navigation bar with brand title, customizable style/layout, and horizontal slot for NavLink or Button items.",
     exportKind: "client-interactive",
     slotFields: ["navItems"],
     allowedChildren: ["NavLink", "Button"],
@@ -147,13 +168,30 @@ export const headerNavbarComponent =
     puckConfig: {
       label: "Header Navbar",
       fields: {
+        slotManager: createSlotManagerField({
+          label: "Các nút trên Header (Thêm / Sửa nhanh)",
+          slotName: "navItems",
+          addButtons: [
+            { componentType: "NavLink", label: "Thêm Nút Menu" },
+            { componentType: "Button", label: "Thêm Button CTA" },
+          ],
+        }),
         brandText: { type: "text", label: "Tên thương hiệu / Logo" },
+        layout: {
+          type: "select",
+          label: "Bố cục Header",
+          options: [
+            { label: "Logo trái — Menu phải", value: "left-right" },
+            { label: "Logo trái — Menu giữa", value: "left-center" },
+            { label: "Logo trên — Menu dưới", value: "stacked" },
+          ],
+        },
         themeTone: {
           type: "radio",
-          label: "Màu nền Header",
+          label: "Tông mặc định",
           options: [
-            { label: "Sáng (Trắng)", value: "light" },
-            { label: "Tối (Slate)", value: "dark" },
+            { label: "Sáng", value: "light" },
+            { label: "Tối", value: "dark" },
           ],
         },
         sticky: {
@@ -164,14 +202,19 @@ export const headerNavbarComponent =
             { label: "Không", value: false },
           ],
         },
+        visualStyle: createSpacingBoxField("Tùy chỉnh màu nền, chữ & viền Header", {
+          showRadius: false,
+          showShadow: true,
+        }),
         navItems: {
           type: "slot",
-          label: "Các nút điều hướng",
+          label: "Vùng kéo thả nút (Slot)",
           allow: ["NavLink", "Button"],
         },
       },
       defaultProps: {
         brandText: "MyBrand",
+        layout: "left-right",
         sticky: true,
         themeTone: "light",
         navItems: [
@@ -226,16 +269,33 @@ export const headerNavbarComponent =
       render: ({
         id,
         brandText,
+        layout,
         sticky,
         themeTone,
+        visualStyle,
         navItems: NavItems,
         puck,
       }) => {
         const [mobileOpen, setMobileOpen] = useState(false);
         const isDark = themeTone === "dark";
+        const customStyle = getElementStyleObject(visualStyle);
+        const containerLayoutCls =
+          layout === "stacked"
+            ? "flex-col items-center gap-3"
+            : layout === "left-center"
+              ? "items-center justify-between gap-4"
+              : "items-center justify-between gap-4";
+        const slotWrapCls =
+          layout === "left-center"
+            ? "hidden flex-1 justify-center md:flex"
+            : layout === "stacked"
+              ? "hidden w-full justify-center md:flex"
+              : "hidden flex-1 justify-end md:flex";
+
         return (
           <header
             id={id}
+            style={customStyle}
             className={`w-full border-b ${
               sticky ? "sticky top-0 z-30 backdrop-blur-md" : ""
             } ${
@@ -244,22 +304,29 @@ export const headerNavbarComponent =
                 : "border-slate-200 bg-white/95 text-slate-900"
             }`}
           >
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3.5">
+            <div
+              className={`mx-auto flex max-w-6xl px-6 py-3.5 ${containerLayoutCls}`}
+            >
               <a
                 href="#"
                 onClick={(e) => {
                   if (puck.isEditing) e.preventDefault();
                 }}
-                className="text-lg font-bold tracking-tight"
+                className="shrink-0 text-lg font-bold tracking-tight"
               >
-                {brandText}
+                <InlineText
+                  value={brandText}
+                  isEditing={puck.isEditing}
+                  componentId={id}
+                  propName="brandText"
+                />
               </a>
 
-              <div className="hidden flex-1 justify-end md:flex">
+              <div className={slotWrapCls}>
                 <NavItems
-                  className="flex flex-wrap items-center justify-end gap-3"
+                  className="flex flex-wrap items-center gap-3"
                   collisionAxis="x"
-                  minEmptyHeight={40}
+                  minEmptyHeight={puck.isEditing ? 38 : 0}
                 />
               </div>
 
@@ -282,7 +349,7 @@ export const headerNavbarComponent =
             >
               <NavItems
                 className="flex flex-col gap-2"
-                minEmptyHeight={36}
+                minEmptyHeight={puck.isEditing ? 36 : 0}
               />
             </div>
           </header>
@@ -295,7 +362,8 @@ export const footerComponent = defineRegistryComponent<FooterProps>({
   type: "Footer",
   label: "Footer",
   category: "navigation",
-  aiDescription: "Website footer with copyright and navigation link slot.",
+  aiDescription:
+    "Website footer with copyright, customizable background/text colors, and link slot.",
   exportKind: "static",
   slotFields: ["links"],
   allowedChildren: ["NavLink", "TextBlock"],
@@ -303,8 +371,20 @@ export const footerComponent = defineRegistryComponent<FooterProps>({
   puckConfig: {
     label: "Footer",
     fields: {
+      slotManager: createSlotManagerField({
+        label: "Liên kết ở Footer (Thêm / Xóa)",
+        slotName: "links",
+        addButtons: [
+          { componentType: "NavLink", label: "Thêm Link" },
+          { componentType: "TextBlock", label: "Thêm Text" },
+        ],
+      }),
       brandName: { type: "text", label: "Tên thương hiệu" },
       copyright: { type: "text", label: "Dòng bản quyền" },
+      visualStyle: createSpacingBoxField("Màu nền & khoảng cách Footer", {
+        showRadius: false,
+        showShadow: false,
+      }),
       links: {
         type: "slot",
         label: "Liên kết chân trang",
@@ -316,20 +396,35 @@ export const footerComponent = defineRegistryComponent<FooterProps>({
       copyright: "© 2026 MyBrand. All rights reserved.",
       links: [] as unknown as Slot,
     },
-    render: ({ id, brandName, copyright, links: Links }) => (
+    render: ({ id, brandName, copyright, visualStyle, links: Links, puck }) => (
       <footer
         id={id}
+        style={getElementStyleObject(visualStyle)}
         className="border-t border-slate-200 bg-slate-950 px-6 py-10 text-slate-300"
       >
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div>
-            <div className="text-base font-bold text-white">{brandName}</div>
-            <p className="mt-1 text-xs text-slate-400">{copyright}</p>
+            <div className="text-base font-bold text-white">
+              <InlineText
+                value={brandName}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="brandName"
+              />
+            </div>
+            <p className="mt-1 text-xs opacity-75">
+              <InlineText
+                value={copyright}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="copyright"
+              />
+            </p>
           </div>
           <Links
-            className="flex flex-wrap items-center gap-4 text-sm text-slate-300"
+            className="flex flex-wrap items-center gap-4 text-sm empty:hidden"
             collisionAxis="x"
-            minEmptyHeight={36}
+            minEmptyHeight={puck.isEditing ? 32 : 0}
           />
         </div>
       </footer>
@@ -338,7 +433,7 @@ export const footerComponent = defineRegistryComponent<FooterProps>({
 });
 
 /* ============================================================================
- * 2. LAYOUT COMPONENTS (Container, Columns)
+ * 2. LAYOUT COMPONENTS (Container, FlexBox, Columns)
  * ========================================================================== */
 
 export const containerComponent = defineRegistryComponent<ContainerProps>({
@@ -372,13 +467,14 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
       },
       backgroundTone: {
         type: "select",
-        label: "Màu nền",
+        label: "Tông nền nhanh",
         options: [
           { label: "Trắng", value: "white" },
           { label: "Xám nhạt", value: "slate" },
           { label: "Tối", value: "dark" },
         ],
       },
+      visualStyle: createSpacingBoxField("Tùy chỉnh màu nền, viền & padding"),
       content: {
         type: "slot",
         label: "Nội dung bên trong",
@@ -390,7 +486,15 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
       backgroundTone: "white",
       content: [] as unknown as Slot,
     },
-    render: ({ id, maxWidth, paddingY, backgroundTone, content: Content }) => {
+    render: ({
+      id,
+      maxWidth,
+      paddingY,
+      backgroundTone,
+      visualStyle,
+      content: Content,
+      puck,
+    }) => {
       const py =
         paddingY === "sm" ? "py-6" : paddingY === "lg" ? "py-16" : "py-10";
       const mw =
@@ -407,11 +511,141 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
             : "bg-white text-slate-900";
 
       return (
-        <section id={id} className={`px-6 ${py} ${bg}`}>
+        <section
+          id={id}
+          style={getElementStyleObject(visualStyle)}
+          className={`px-6 ${py} ${bg}`}
+        >
           <div className={`mx-auto ${mw}`}>
-            <Content className="space-y-4" minEmptyHeight={80} />
+            <Content
+              className="space-y-4"
+              minEmptyHeight={puck.isEditing ? 80 : 0}
+            />
           </div>
         </section>
+      );
+    },
+  },
+});
+
+export const flexBoxComponent = defineRegistryComponent<FlexBoxProps>({
+  type: "FlexBox",
+  label: "FlexBox (Xếp Ngang/Dọc)",
+  category: "layout",
+  aiDescription:
+    "Flexible row/column flexbox container with wrap, alignment, and gap controls.",
+  exportKind: "static",
+  slotFields: ["items"],
+  propsSchema: FlexBoxPropsSchema,
+  puckConfig: {
+    label: "FlexBox (Xếp Ngang/Dọc)",
+    fields: {
+      slotManager: createSlotManagerField({
+        label: "Thành phần trong FlexBox",
+        slotName: "items",
+        addButtons: [
+          { componentType: "Button", label: "Thêm Button" },
+          { componentType: "Heading", label: "Thêm Tiêu đề" },
+          { componentType: "TextBlock", label: "Thêm Text" },
+          { componentType: "ImageBlock", label: "Thêm Ảnh" },
+        ],
+      }),
+      direction: {
+        type: "radio",
+        label: "Hướng xếp",
+        options: [
+          { label: "Hàng ngang (Row)", value: "row" },
+          { label: "Cột dọc (Column)", value: "column" },
+        ],
+      },
+      wrap: {
+        type: "radio",
+        label: "Xuống dòng tự động",
+        options: [
+          { label: "Có (Wrap)", value: "wrap" },
+          { label: "Không", value: "nowrap" },
+        ],
+      },
+      justify: {
+        type: "select",
+        label: "Phân bố chiều chính",
+        options: [
+          { label: "Đầu (Start)", value: "start" },
+          { label: "Giữa (Center)", value: "center" },
+          { label: "Giãn đều (Between)", value: "between" },
+          { label: "Cuối (End)", value: "end" },
+        ],
+      },
+      align: {
+        type: "select",
+        label: "Căn chéo (Align)",
+        options: [
+          { label: "Đầu", value: "start" },
+          { label: "Giữa", value: "center" },
+          { label: "Cuối", value: "end" },
+          { label: "Kéo dãn", value: "stretch" },
+        ],
+      },
+      gap: { type: "number", label: "Khoảng cách (px)", min: 0, max: 80 },
+      visualStyle: createSpacingBoxField("Màu nền, viền & padding FlexBox"),
+      items: {
+        type: "slot",
+        label: "Vùng thả phần tử con",
+      },
+    },
+    defaultProps: {
+      direction: "row",
+      wrap: "wrap",
+      justify: "start",
+      align: "center",
+      gap: 16,
+      items: [] as unknown as Slot,
+    },
+    render: ({
+      id,
+      direction,
+      wrap,
+      justify,
+      align,
+      gap,
+      visualStyle,
+      items: Items,
+      puck,
+    }) => {
+      const dirCls = direction === "column" ? "flex-col" : "flex-row";
+      const wrapCls = wrap === "wrap" ? "flex-wrap" : "flex-nowrap";
+      const justifyCls =
+        justify === "center"
+          ? "justify-center"
+          : justify === "between"
+            ? "justify-between"
+            : justify === "end"
+              ? "justify-end"
+              : "justify-start";
+      const alignCls =
+        align === "start"
+          ? "items-start"
+          : align === "end"
+            ? "items-end"
+            : align === "stretch"
+              ? "items-stretch"
+              : "items-center";
+
+      return (
+        <div
+          id={id}
+          style={{
+            ...getElementStyleObject(visualStyle),
+          }}
+          className="mx-auto max-w-6xl px-6 py-4"
+        >
+          <Items
+            style={{ gap: `${gap ?? 16}px` }}
+            className={`flex ${dirCls} ${wrapCls} ${justifyCls} ${alignCls}`}
+            collisionAxis={direction === "row" ? "x" : "y"}
+            minEmptyHeight={puck.isEditing ? 64 : 0}
+          />
+        </div>
       );
     },
   },
@@ -421,19 +655,23 @@ export const columnsComponent = defineRegistryComponent<ColumnsProps>({
   type: "Columns",
   label: "Columns (Chia cột)",
   category: "layout",
-  aiDescription: "Responsive 2-column or 3-column layout with droppable slots.",
+  aiDescription:
+    "Responsive 2-column or 3-column layout with configurable column ratios (50/50, 33/67, 67/33, 25/50/25).",
   exportKind: "static",
   slotFields: ["col1", "col2", "col3"],
   propsSchema: ColumnsPropsSchema,
   puckConfig: {
-    label: "Chia cột (2-3 cột)",
+    label: "Chia cột (Tỷ lệ tùy chỉnh)",
     fields: {
-      columnCount: {
-        type: "radio",
-        label: "Số cột",
+      layoutRatio: {
+        type: "select",
+        label: "Tỷ lệ cột (Desktop)",
         options: [
-          { label: "2 cột", value: "2" },
-          { label: "3 cột", value: "3" },
+          { label: "2 cột đều (50% / 50%)", value: "50-50" },
+          { label: "2 cột lệch phải (33% / 67%)", value: "33-67" },
+          { label: "2 cột lệch trái (67% / 33%)", value: "67-33" },
+          { label: "3 cột đều (33% / 33% / 33%)", value: "33-33-33" },
+          { label: "3 cột nhấn giữa (25% / 50% / 25%)", value: "25-50-25" },
         ],
       },
       gap: {
@@ -445,35 +683,78 @@ export const columnsComponent = defineRegistryComponent<ColumnsProps>({
           { label: "Lớn", value: "lg" },
         ],
       },
+      visualStyle: createSpacingBoxField("Màu nền & đệm khối Columns"),
       col1: { type: "slot", label: "Cột 1" },
       col2: { type: "slot", label: "Cột 2" },
       col3: { type: "slot", label: "Cột 3" },
     },
     defaultProps: {
-      columnCount: "2",
+      layoutRatio: "50-50",
       gap: "md",
       col1: [] as unknown as Slot,
       col2: [] as unknown as Slot,
       col3: [] as unknown as Slot,
     },
-    render: ({ id, columnCount, gap, col1: Col1, col2: Col2, col3: Col3 }) => {
+    render: ({
+      id,
+      columnCount,
+      layoutRatio,
+      gap,
+      visualStyle,
+      col1: Col1,
+      col2: Col2,
+      col3: Col3,
+      puck,
+    }) => {
+      const effectiveRatio =
+        layoutRatio ?? (columnCount === "3" ? "33-33-33" : "50-50");
+      const isThreeCols =
+        effectiveRatio === "33-33-33" || effectiveRatio === "25-50-25";
+
       const gapCls =
         gap === "sm" ? "gap-4" : gap === "lg" ? "gap-10" : "gap-6";
-      const gridCols =
-        columnCount === "3" ? "md:grid-cols-3" : "md:grid-cols-2";
+      const gridColsCls =
+        effectiveRatio === "33-67"
+          ? "md:grid-cols-[1fr_2fr]"
+          : effectiveRatio === "67-33"
+            ? "md:grid-cols-[2fr_1fr]"
+            : effectiveRatio === "33-33-33"
+              ? "md:grid-cols-3"
+              : effectiveRatio === "25-50-25"
+                ? "md:grid-cols-[1fr_2fr_1fr]"
+                : "md:grid-cols-2";
+
+      const colBoxCls = puck.isEditing
+        ? "rounded-xl border border-dashed border-slate-300/80 p-3"
+        : "p-2";
 
       return (
-        <section id={id} className="px-6 py-8">
-          <div className={`mx-auto grid max-w-6xl grid-cols-1 ${gridCols} ${gapCls}`}>
-            <div className="rounded-xl border border-slate-200/70 p-4">
-              <Col1 className="space-y-3" minEmptyHeight={96} />
+        <section
+          id={id}
+          style={getElementStyleObject(visualStyle)}
+          className="px-6 py-8"
+        >
+          <div
+            className={`mx-auto grid max-w-6xl grid-cols-1 ${gridColsCls} ${gapCls}`}
+          >
+            <div className={colBoxCls}>
+              <Col1
+                className="space-y-3"
+                minEmptyHeight={puck.isEditing ? 90 : 0}
+              />
             </div>
-            <div className="rounded-xl border border-slate-200/70 p-4">
-              <Col2 className="space-y-3" minEmptyHeight={96} />
+            <div className={colBoxCls}>
+              <Col2
+                className="space-y-3"
+                minEmptyHeight={puck.isEditing ? 90 : 0}
+              />
             </div>
-            {columnCount === "3" && (
-              <div className="rounded-xl border border-slate-200/70 p-4">
-                <Col3 className="space-y-3" minEmptyHeight={96} />
+            {isThreeCols && (
+              <div className={colBoxCls}>
+                <Col3
+                  className="space-y-3"
+                  minEmptyHeight={puck.isEditing ? 90 : 0}
+                />
               </div>
             )}
           </div>
@@ -492,7 +773,7 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
   label: "Button (Nút bấm)",
   category: "basic",
   aiDescription:
-    "Interactive button with customizable variant, size, and Click Flow actions.",
+    "Interactive button with customizable colors, radius, typography, and Click Flow actions.",
   exportKind: "client-interactive",
   propsSchema: ButtonPropsSchema,
   puckConfig: {
@@ -501,7 +782,7 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
       label: { type: "text", label: "Chữ trên nút" },
       variant: {
         type: "select",
-        label: "Kiểu nút",
+        label: "Kiểu mặc định",
         options: [
           { label: "Chính (Xanh)", value: "primary" },
           { label: "Phụ (Tối)", value: "secondary" },
@@ -526,6 +807,9 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
           { label: "Phải", value: "right" },
         ],
       },
+      visualStyle: createSpacingBoxField("Tùy chỉnh màu nút, chữ & bo góc", {
+        showShadow: true,
+      }),
       interactions: createFlowEditorField("Flow khi bấm nút"),
     },
     defaultProps: {
@@ -535,7 +819,16 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
       align: "left",
       interactions: [],
     },
-    render: ({ id, label, variant, size, align, interactions, puck }) => {
+    render: ({
+      id,
+      label,
+      variant,
+      size,
+      align,
+      visualStyle,
+      interactions,
+      puck,
+    }) => {
       const flowBadge = puck.isEditing ? describeFlowsBadge(interactions) : null;
       const sizeCls =
         size === "sm"
@@ -545,10 +838,10 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
             : "px-5 py-2.5 text-sm";
       const variantCls =
         variant === "secondary"
-          ? "bg-slate-900 text-white hover:bg-slate-800"
+          ? "bg-slate-900 text-white hover:opacity-90"
           : variant === "outline"
             ? "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
-            : "bg-[#4f75ff] text-white hover:bg-[#3d64f5]";
+            : "bg-[#4f75ff] text-white hover:opacity-90";
       const wrapCls =
         align === "center"
           ? "text-center"
@@ -562,10 +855,16 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
             id={id}
             type="button"
             data-flow-el="true"
+            style={getElementStyleObject(visualStyle)}
             onClick={(e) => handleElementClickFlow(e, interactions, puck)}
             className={`inline-flex items-center justify-center rounded-xl font-semibold transition active:scale-[0.99] ${sizeCls} ${variantCls}`}
           >
-            <span>{label}</span>
+            <InlineText
+              value={label}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="label"
+            />
             <FlowEditBadge label={flowBadge} />
           </button>
         </div>
@@ -578,7 +877,8 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
   type: "Heading",
   label: "Heading",
   category: "basic",
-  aiDescription: "Standalone section or content heading (h1, h2, h3).",
+  aiDescription:
+    "Standalone heading with custom font, size (px), weight, color, and alignment.",
   exportKind: "static",
   propsSchema: HeadingPropsSchema,
   puckConfig: {
@@ -587,7 +887,7 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
       text: { type: "text", label: "Nội dung tiêu đề" },
       level: {
         type: "select",
-        label: "Cấp độ",
+        label: "Thẻ HTML",
         options: [
           { label: "H1", value: "h1" },
           { label: "H2", value: "h2" },
@@ -596,20 +896,21 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
       },
       align: {
         type: "radio",
-        label: "Căn lề",
+        label: "Căn lề nhanh",
         options: [
           { label: "Trái", value: "left" },
           { label: "Giữa", value: "center" },
           { label: "Phải", value: "right" },
         ],
       },
+      visualStyle: createTypographyField("Font, Cỡ chữ & Màu chữ"),
     },
     defaultProps: {
       text: "Tiêu đề mục mới",
       level: "h2",
       align: "left",
     },
-    render: ({ id, text, level, align }) => {
+    render: ({ id, text, level, align, visualStyle, puck }) => {
       const Tag = level ?? "h2";
       const sizeCls =
         Tag === "h1"
@@ -624,8 +925,19 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
             ? "text-right"
             : "text-left";
       return (
-        <div id={id} className={`mx-auto max-w-4xl px-6 py-3 ${alignCls}`}>
-          <Tag className={`${sizeCls} text-slate-900`}>{text}</Tag>
+        <div className={`mx-auto max-w-4xl px-6 py-3 ${alignCls}`}>
+          <Tag
+            id={id}
+            style={getElementStyleObject(visualStyle)}
+            className={`${sizeCls} text-slate-900`}
+          >
+            <InlineText
+              value={text}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="text"
+            />
+          </Tag>
         </div>
       );
     },
@@ -636,7 +948,7 @@ export const textBlockComponent = defineRegistryComponent<TextBlockProps>({
   type: "TextBlock",
   label: "Text Block",
   category: "basic",
-  aiDescription: "Paragraph body text block.",
+  aiDescription: "Paragraph body text block with custom typography and color.",
   exportKind: "static",
   propsSchema: TextBlockPropsSchema,
   puckConfig: {
@@ -645,19 +957,20 @@ export const textBlockComponent = defineRegistryComponent<TextBlockProps>({
       content: { type: "textarea", label: "Nội dung đoạn văn" },
       align: {
         type: "radio",
-        label: "Căn lề",
+        label: "Căn lề nhanh",
         options: [
           { label: "Trái", value: "left" },
           { label: "Giữa", value: "center" },
           { label: "Phải", value: "right" },
         ],
       },
+      visualStyle: createTypographyField("Font, Cỡ chữ & Màu chữ"),
     },
     defaultProps: {
       content: "Nhập nội dung giới thiệu hoặc mô tả chi tiết tại đây.",
       align: "left",
     },
-    render: ({ id, content, align }) => {
+    render: ({ id, content, align, visualStyle, puck }) => {
       const alignCls =
         align === "center"
           ? "text-center"
@@ -665,8 +978,20 @@ export const textBlockComponent = defineRegistryComponent<TextBlockProps>({
             ? "text-right"
             : "text-left";
       return (
-        <div id={id} className={`mx-auto max-w-4xl px-6 py-2 ${alignCls}`}>
-          <p className="leading-relaxed text-slate-700">{content}</p>
+        <div className={`mx-auto max-w-4xl px-6 py-2 ${alignCls}`}>
+          <p
+            id={id}
+            style={getElementStyleObject(visualStyle)}
+            className="leading-relaxed text-slate-700"
+          >
+            <InlineText
+              value={content}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="content"
+              multiline
+            />
+          </p>
         </div>
       );
     },
@@ -677,7 +1002,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
   type: "ImageBlock",
   label: "Image (Hình ảnh)",
   category: "basic",
-  aiDescription: "Responsive image block with optional caption.",
+  aiDescription: "Responsive image block with optional caption and border radius.",
   exportKind: "static",
   propsSchema: ImageBlockPropsSchema,
   puckConfig: {
@@ -687,7 +1012,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
       alt: { type: "text", label: "Mô tả ảnh (Alt)" },
       rounded: {
         type: "select",
-        label: "Bo góc",
+        label: "Bo góc nhanh",
         options: [
           { label: "Vuông", value: "none" },
           { label: "Vừa", value: "md" },
@@ -695,6 +1020,9 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
         ],
       },
       caption: { type: "text", label: "Chú thích (tùy chọn)" },
+      visualStyle: createSpacingBoxField("Bo góc, viền & đổ bóng ảnh", {
+        showPadding: false,
+      }),
     },
     defaultProps: {
       src: "/images/builder-illustration.png",
@@ -702,7 +1030,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
       rounded: "xl",
       caption: "",
     },
-    render: ({ id, src, alt, rounded, caption }) => {
+    render: ({ id, src, alt, rounded, caption, visualStyle }) => {
       const rCls =
         rounded === "none"
           ? "rounded-none"
@@ -714,6 +1042,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
           <img
             src={src}
             alt={alt || "Image"}
+            style={getElementStyleObject(visualStyle)}
             className={`max-h-[460px] w-full object-cover shadow-sm ${rCls}`}
           />
           {caption && (
@@ -804,7 +1133,7 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
   label: "Hero Section",
   category: "sections",
   aiDescription:
-    "Primary hero banner with headline, supporting copy, primary CTA with Flow, and extra action slot.",
+    "Primary hero banner with headline, supporting copy, customizable colors/typography, primary CTA with Flow, and extra action slot.",
   exportKind: "static",
   slotFields: ["extraActions"],
   allowedChildren: ["Button", "NavLink"],
@@ -812,6 +1141,14 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
   puckConfig: {
     label: "Hero Section",
     fields: {
+      slotManager: createSlotManagerField({
+        label: "Nút phụ trên Hero (Thêm 1-click)",
+        slotName: "extraActions",
+        addButtons: [
+          { componentType: "Button", label: "Thêm Button phụ" },
+          { componentType: "NavLink", label: "Thêm Link phụ" },
+        ],
+      }),
       headline: { type: "text", label: "Tiêu đề chính" },
       subheadline: { type: "textarea", label: "Mô tả ngắn" },
       ctaText: { type: "text", label: "Chữ nút CTA" },
@@ -826,17 +1163,24 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
       },
       themeVariant: {
         type: "select",
-        label: "Phong cách nền",
+        label: "Phong cách nền nhanh",
         options: [
           { label: "Tối sang trọng", value: "dark" },
           { label: "Sáng tối giản", value: "light" },
           { label: "Gradient hiện đại", value: "gradient" },
         ],
       },
+      visualStyle: createSpacingBoxField("Tùy chỉnh màu nền, chữ & cỡ chữ Hero", {
+        showRadius: false,
+        showShadow: false,
+      }),
+      ctaStyle: createSpacingBoxField("Màu sắc & bo góc nút CTA", {
+        showShadow: true,
+      }),
       ctaInteractions: createFlowEditorField("Flow cho nút CTA"),
       extraActions: {
         type: "slot",
-        label: "Nút phụ (kéo thả Button)",
+        label: "Vùng chứa nút phụ",
         allow: ["Button", "NavLink"],
       },
     },
@@ -859,6 +1203,8 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
       ctaHref,
       alignment,
       themeVariant,
+      visualStyle,
+      ctaStyle,
       ctaInteractions,
       extraActions: ExtraActions,
       puck,
@@ -873,21 +1219,37 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
             ? "bg-gradient-to-br from-blue-600 via-indigo-600 to-violet-700 text-white"
             : "bg-slate-950 text-white";
       const subCls =
-        themeVariant === "light" ? "text-slate-600" : "text-slate-200/90";
+        themeVariant === "light" ? "text-slate-600" : "opacity-85";
       const ctaId = id ? `${id}-cta` : undefined;
+      const heroCustomStyle = getElementStyleObject(visualStyle);
+      const ctaCustomStyle = getElementStyleObject(ctaStyle);
 
       return (
         <section
           id={id}
+          style={heroCustomStyle}
           className={`px-6 py-20 ${bgCls} ${
             alignment === "center" ? "text-center" : "text-left"
           }`}
         >
           <div className="mx-auto max-w-4xl space-y-6">
             <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
-              {headline}
+              <InlineText
+                value={headline}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="headline"
+              />
             </h1>
-            <p className={`text-lg ${subCls}`}>{subheadline}</p>
+            <p className={`text-lg ${subCls}`}>
+              <InlineText
+                value={subheadline}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="subheadline"
+                multiline
+              />
+            </p>
             <div
               className={`flex flex-wrap items-center gap-3 pt-2 ${
                 alignment === "center" ? "justify-center" : "justify-start"
@@ -897,16 +1259,22 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
                 id={ctaId}
                 href={ctaHref}
                 data-flow-el="true"
+                style={ctaCustomStyle}
                 onClick={(e) => handleElementClickFlow(e, ctaInteractions, puck)}
-                className="inline-flex items-center rounded-xl bg-[#4f75ff] px-6 py-3 font-semibold text-white shadow-sm transition hover:bg-[#3d64f5]"
+                className="inline-flex items-center rounded-xl bg-[#4f75ff] px-6 py-3 font-semibold text-white shadow-sm transition hover:opacity-90"
               >
-                <span>{ctaText}</span>
+                <InlineText
+                  value={ctaText}
+                  isEditing={puck.isEditing}
+                  componentId={id}
+                  propName="ctaText"
+                />
                 <FlowEditBadge label={flowBadge} />
               </a>
               <ExtraActions
-                className="flex flex-wrap items-center gap-3"
+                className="inline-flex flex-wrap items-center gap-3 empty:hidden"
                 collisionAxis="x"
-                minEmptyHeight={36}
+                minEmptyHeight={0}
               />
             </div>
           </div>
@@ -927,9 +1295,13 @@ export const featuresComponent = defineRegistryComponent<FeaturesProps>({
     label: "Features Grid",
     fields: {
       sectionTitle: { type: "text", label: "Tiêu đề mục" },
+      visualStyle: createSpacingBoxField("Màu nền & khoảng cách mục", {
+        showRadius: false,
+        showShadow: false,
+      }),
       items: {
         type: "array",
-        label: "Danh sách tính năng",
+        label: "Danh sách thẻ tính năng",
         arrayFields: {
           title: { type: "text", label: "Tiêu đề thẻ" },
           description: { type: "textarea", label: "Mô tả" },
@@ -956,15 +1328,26 @@ export const featuresComponent = defineRegistryComponent<FeaturesProps>({
         },
       ],
     },
-    render: ({ id, sectionTitle, items }) => (
-      <section id={id} className="bg-white px-6 py-16 text-slate-900">
+    render: ({ id, sectionTitle, visualStyle, items, puck }) => (
+      <section
+        id={id}
+        style={getElementStyleObject(visualStyle)}
+        className="bg-white px-6 py-16 text-slate-900"
+      >
         <div className="mx-auto max-w-5xl space-y-10">
-          <h2 className="text-center text-3xl font-bold">{sectionTitle}</h2>
+          <h2 className="text-center text-3xl font-bold">
+            <InlineText
+              value={sectionTitle}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="sectionTitle"
+            />
+          </h2>
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {(items ?? []).map((item, idx) => (
               <div
                 key={`${item.title}-${idx}`}
-                className="rounded-xl border border-slate-200 p-6 shadow-sm"
+                className="rounded-xl border border-slate-200 bg-white/80 p-6 text-slate-900 shadow-sm"
               >
                 <h3 className="mb-2 text-lg font-semibold">{item.title}</h3>
                 <p className="text-sm text-slate-600">{item.description}</p>
@@ -988,6 +1371,10 @@ export const pricingComponent = defineRegistryComponent<PricingProps>({
     label: "Bảng giá (Pricing)",
     fields: {
       sectionTitle: { type: "text", label: "Tiêu đề bảng giá" },
+      visualStyle: createSpacingBoxField("Màu nền & khoảng cách bảng giá", {
+        showRadius: false,
+        showShadow: false,
+      }),
       plans: {
         type: "array",
         label: "Các gói dịch vụ",
@@ -1026,10 +1413,21 @@ export const pricingComponent = defineRegistryComponent<PricingProps>({
         },
       ],
     },
-    render: ({ id, sectionTitle, plans }) => (
-      <section id={id} className="bg-slate-50 px-6 py-16 text-slate-900">
+    render: ({ id, sectionTitle, visualStyle, plans, puck }) => (
+      <section
+        id={id}
+        style={getElementStyleObject(visualStyle)}
+        className="bg-slate-50 px-6 py-16 text-slate-900"
+      >
         <div className="mx-auto max-w-5xl space-y-10">
-          <h2 className="text-center text-3xl font-bold">{sectionTitle}</h2>
+          <h2 className="text-center text-3xl font-bold">
+            <InlineText
+              value={sectionTitle}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="sectionTitle"
+            />
+          </h2>
           <div className="grid gap-6 md:grid-cols-2">
             {(plans ?? []).map((plan, idx) => (
               <div
@@ -1041,7 +1439,9 @@ export const pricingComponent = defineRegistryComponent<PricingProps>({
                 }`}
               >
                 <div className="space-y-3">
-                  <h3 className="text-xl font-bold">{plan.name}</h3>
+                  <h3 className="text-xl font-bold text-slate-900">
+                    {plan.name}
+                  </h3>
                   <div className="text-3xl font-extrabold text-[#4f75ff]">
                     {plan.price}
                   </div>
@@ -1067,38 +1467,69 @@ export const pricingComponent = defineRegistryComponent<PricingProps>({
 });
 
 /* ============================================================================
- * 5. INTERACTIVE COMPONENTS (ContactForm, ModalDialog, Tabs, Accordion)
+ * 5. INTERACTIVE COMPONENTS (Dynamic ContactForm, ModalDialog, Tabs, Accordion)
  * ========================================================================== */
 
 export const contactFormComponent = defineRegistryComponent<ContactFormProps>({
   type: "ContactForm",
-  label: "Contact Form",
+  label: "Contact Form (Tùy biến)",
   category: "interactive",
   aiDescription:
-    "Lead capture contact form. Requires endpointUrl to submit in static exports.",
+    "Dynamic form with customizable fields (text, email, tel, textarea, select, checkbox), colors, and endpointUrl.",
   exportKind: "backend-dependent",
   propsSchema: ContactFormPropsSchema,
   puckConfig: {
     label: "Contact Form",
     fields: {
       title: { type: "text", label: "Tiêu đề form" },
+      fields: createFormFieldsBuilder("Các trường nhập liệu (Thêm / Sửa)"),
       submitLabel: { type: "text", label: "Nhãn nút gửi" },
+      buttonColor: createColorPickerField("Màu nút gửi"),
       endpointUrl: {
         type: "text",
         label: "Form Endpoint URL (tùy chọn khi export)",
       },
+      visualStyle: createSpacingBoxField("Màu nền, viền & bo góc Form"),
     },
     defaultProps: {
       title: "Liên hệ với chúng tôi",
       submitLabel: "Gửi thông tin",
       endpointUrl: "",
+      buttonColor: "#4f75ff",
+      fields: DEFAULT_CONTACT_FORM_FIELDS,
     },
-    render: ({ title, submitLabel, endpointUrl }) => {
+    render: ({
+      id,
+      title,
+      submitLabel,
+      endpointUrl,
+      buttonColor,
+      visualStyle,
+      fields,
+      puck,
+    }) => {
       const hasEndpoint = Boolean(endpointUrl && endpointUrl.trim().length > 0);
+      const activeFields =
+        Array.isArray(fields) && fields.length > 0
+          ? fields
+          : DEFAULT_CONTACT_FORM_FIELDS;
+      const formCustomStyle = getElementStyleObject(visualStyle);
+
       return (
         <section id="contact" className="bg-slate-50 px-6 py-16 text-slate-900">
-          <div className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <h2 className="mb-4 text-2xl font-bold">{title}</h2>
+          <div
+            id={id}
+            style={formCustomStyle}
+            className="mx-auto max-w-xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm"
+          >
+            <h2 className="mb-4 text-2xl font-bold">
+              <InlineText
+                value={title}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="title"
+              />
+            </h2>
             {!hasEndpoint && (
               <p className="mb-4 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                 Lưu ý: Form này chưa cấu hình endpoint nhận dữ liệu (chưa gửi dữ liệu khi xuất HTML tĩnh).
@@ -1110,29 +1541,88 @@ export const contactFormComponent = defineRegistryComponent<ContactFormProps>({
               data-has-endpoint={hasEndpoint ? "true" : "false"}
               className="space-y-4"
             >
-              <input
-                type="text"
-                name="name"
-                placeholder="Họ và tên"
-                required
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <input
-                type="email"
-                name="email"
-                placeholder="Email hoặc số điện thoại"
-                required
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
-              <textarea
-                name="message"
-                rows={4}
-                placeholder="Nhu cầu tư vấn..."
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+              {activeFields.map((field) => {
+                if (field.type === "checkbox") {
+                  return (
+                    <label
+                      key={field.id}
+                      className="flex items-center gap-2 text-sm text-slate-700"
+                    >
+                      <input
+                        type="checkbox"
+                        name={field.name}
+                        required={Boolean(field.required)}
+                        className="h-4 w-4 rounded border-slate-300"
+                      />
+                      <span>{field.label}</span>
+                    </label>
+                  );
+                }
+
+                if (field.type === "select") {
+                  const opts = (field.optionsText || "Lựa chọn 1, Lựa chọn 2")
+                    .split(",")
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  return (
+                    <div key={field.id} className="space-y-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        {field.label}
+                      </label>
+                      <select
+                        name={field.name}
+                        required={Boolean(field.required)}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                      >
+                        {opts.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                }
+
+                if (field.type === "textarea") {
+                  return (
+                    <div key={field.id} className="space-y-1">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        {field.label}
+                      </label>
+                      <textarea
+                        name={field.name}
+                        rows={4}
+                        required={Boolean(field.required)}
+                        placeholder={field.placeholder ?? ""}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={field.id} className="space-y-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      {field.label}
+                    </label>
+                    <input
+                      type={field.type}
+                      name={field.name}
+                      required={Boolean(field.required)}
+                      placeholder={field.placeholder ?? ""}
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900"
+                    />
+                  </div>
+                );
+              })}
+
               <button
                 type="submit"
-                className="w-full rounded-lg bg-[#4f75ff] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#3d64f5]"
+                style={{
+                  backgroundColor: buttonColor || "#4f75ff",
+                }}
+                className="w-full rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-90"
               >
                 {submitLabel}
               </button>
@@ -1166,10 +1656,12 @@ export const modalDialogComponent = defineRegistryComponent<ModalDialogProps>({
       body: [] as unknown as Slot,
     },
     render: ({ id, modalId, title, body: Body, puck }) => {
-      // Show inline inside Editor so user can drop components inside; hide until opened in Preview/Export
       if (puck.isEditing) {
         return (
-          <div id={id} className="mx-auto my-4 max-w-lg rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 p-5">
+          <div
+            id={id}
+            className="mx-auto my-4 max-w-lg rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 p-5"
+          >
             <div className="mb-3 flex items-center justify-between border-b border-indigo-200 pb-2">
               <span className="text-sm font-bold text-indigo-950">
                 Popup: {title}
@@ -1218,6 +1710,10 @@ export const tabsSectionComponent = defineRegistryComponent<TabsSectionProps>({
   puckConfig: {
     label: "Tabs (Chuyển tab)",
     fields: {
+      visualStyle: createSpacingBoxField("Màu nền & khoảng cách Tabs", {
+        showRadius: false,
+        showShadow: false,
+      }),
       tabs: {
         type: "array",
         label: "Danh sách Tab",
@@ -1239,12 +1735,17 @@ export const tabsSectionComponent = defineRegistryComponent<TabsSectionProps>({
         },
       ],
     },
-    render: ({ id, tabs, puck }) => {
+    render: ({ id, visualStyle, tabs, puck }) => {
       const [activeIdx, setActiveIdx] = useState(0);
       const list = tabs ?? [];
 
       return (
-        <section id={id} data-tabs-root={id} className="px-6 py-12">
+        <section
+          id={id}
+          data-tabs-root={id}
+          style={getElementStyleObject(visualStyle)}
+          className="px-6 py-12"
+        >
           <div className="mx-auto max-w-4xl">
             <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-2">
               {list.map((tab, idx) => (
@@ -1294,6 +1795,10 @@ export const accordionComponent = defineRegistryComponent<AccordionProps>({
     label: "FAQ / Accordion",
     fields: {
       sectionTitle: { type: "text", label: "Tiêu đề FAQ" },
+      visualStyle: createSpacingBoxField("Màu nền & khoảng cách FAQ", {
+        showRadius: false,
+        showShadow: false,
+      }),
       items: {
         type: "array",
         label: "Câu hỏi thường gặp",
@@ -1318,13 +1823,23 @@ export const accordionComponent = defineRegistryComponent<AccordionProps>({
         },
       ],
     },
-    render: ({ id, sectionTitle, items, puck }) => {
+    render: ({ id, sectionTitle, visualStyle, items, puck }) => {
       const [openIdx, setOpenIdx] = useState<number | null>(0);
       return (
-        <section id={id} data-accordion-root={id} className="px-6 py-14">
+        <section
+          id={id}
+          data-accordion-root={id}
+          style={getElementStyleObject(visualStyle)}
+          className="px-6 py-14"
+        >
           <div className="mx-auto max-w-3xl space-y-6">
             <h2 className="text-center text-2xl font-bold text-slate-900">
-              {sectionTitle}
+              <InlineText
+                value={sectionTitle}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="sectionTitle"
+              />
             </h2>
             <div className="space-y-3">
               {(items ?? []).map((item, idx) => {
@@ -1371,6 +1886,7 @@ export const REGISTRY_COMPONENTS = [
   navLinkComponent,
   footerComponent,
   containerComponent,
+  flexBoxComponent,
   columnsComponent,
   heroComponent,
   featuresComponent,

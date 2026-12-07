@@ -85,15 +85,12 @@ function applyOperation(
       if (!node.id || next.nodes[node.id]) {
         throw new CanvasOperationError(`Node id already exists or is empty: ${node.id}`);
       }
-      if (node.childIds.length > 0) {
-        throw new CanvasOperationError("Insert accepts a single node; insert its children separately");
+      if (!Array.isArray(node.childIds) || node.childIds.length > 0) {
+        throw new CanvasOperationError("Insert accepts a single leaf node; insert its children separately");
       }
       const parentId = operation.parentId ?? null;
-      if (parentId !== null) {
-        getNode(next, parentId);
-        if (getNode(next, parentId).locked) {
-          throw new CanvasOperationError("Cannot insert into a locked parent");
-        }
+      if (parentId !== null && getNode(next, parentId).locked) {
+        throw new CanvasOperationError("Cannot insert into a locked parent");
       }
       node.parentId = parentId;
       next.nodes[node.id] = node;
@@ -102,7 +99,12 @@ function applyOperation(
     }
     case "node.update": {
       const node = getNode(next, operation.nodeId);
-      if (node.locked) throw new CanvasOperationError("Cannot update a locked node");
+      const unlockingOnly = node.locked &&
+        operation.patch.locked === false &&
+        Object.keys(operation.patch).every((key) => key === "locked");
+      if (node.locked && !unlockingOnly) {
+        throw new CanvasOperationError("Cannot update a locked node; unlock it first");
+      }
       if (operation.patch.name !== undefined) node.name = operation.patch.name;
       if (operation.patch.props !== undefined) {
         node.props = { ...node.props, ...structuredClone(operation.patch.props) };
@@ -114,6 +116,9 @@ function applyOperation(
     case "node.move": {
       const node = getNode(next, operation.nodeId);
       if (node.locked) throw new CanvasOperationError("Cannot move a locked node");
+      if (node.parentId !== null && getNode(next, node.parentId).locked) {
+        throw new CanvasOperationError("Cannot move a node out of a locked parent");
+      }
       const parentId = operation.parentId ?? null;
       if (parentId !== null) {
         const parent = getNode(next, parentId);
@@ -124,7 +129,9 @@ function applyOperation(
       }
       const source = getChildren(next, node.parentId);
       const sourceIndex = source.indexOf(node.id);
-      if (sourceIndex < 0) throw new CanvasOperationError(`Node ${node.id} is missing from its parent collection`);
+      if (sourceIndex < 0) {
+        throw new CanvasOperationError(`Node ${node.id} is missing from its parent collection`);
+      }
       source.splice(sourceIndex, 1);
       const target = getChildren(next, parentId);
       insertAt(target, node.id, operation.index);
@@ -169,24 +176,37 @@ function applyOperation(
     case "node.delete": {
       const node = getNode(next, operation.nodeId);
       if (node.locked) throw new CanvasOperationError("Cannot delete a locked node");
+      const subtreeIds = getSubtreeIds(next, node.id);
+      if (subtreeIds.some((id) => getNode(next, id).locked)) {
+        throw new CanvasOperationError("Cannot delete a subtree containing locked nodes");
+      }
       const siblings = getChildren(next, node.parentId);
       const index = siblings.indexOf(node.id);
-      if (index < 0) throw new CanvasOperationError(`Node ${node.id} is missing from its parent collection`);
+      if (index < 0) {
+        throw new CanvasOperationError(`Node ${node.id} is missing from its parent collection`);
+      }
       siblings.splice(index, 1);
-      for (const id of getSubtreeIds(next, node.id)) delete next.nodes[id];
+      for (const id of subtreeIds) delete next.nodes[id];
       break;
     }
     case "node.duplicate": {
       const original = getNode(next, operation.nodeId);
+      if (original.locked) throw new CanvasOperationError("Cannot duplicate a locked node");
       const ids = getSubtreeIds(next, original.id);
       const mappedIds = new Set(Object.values(operation.idMap));
+      if (mappedIds.size !== ids.length) {
+        throw new CanvasOperationError("A unique new id is required for every node in the subtree");
+      }
       for (const oldId of ids) {
         const newId = operation.idMap[oldId];
-        if (!newId || next.nodes[newId] || mappedIds.size !== ids.length) {
-          throw new CanvasOperationError(`A unique new id is required for every node in the subtree (${oldId})`);
+        if (!newId || next.nodes[newId]) {
+          throw new CanvasOperationError(`A unique new id is required for ${oldId}`);
         }
       }
       const parentId = original.parentId;
+      if (parentId !== null && getNode(next, parentId).locked) {
+        throw new CanvasOperationError("Cannot duplicate into a locked parent");
+      }
       const siblings = getChildren(next, parentId);
       const originalIndex = siblings.indexOf(original.id);
       const insertIndex = operation.index ?? originalIndex + 1;

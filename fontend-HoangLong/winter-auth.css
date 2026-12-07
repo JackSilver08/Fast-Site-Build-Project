@@ -1,8 +1,252 @@
 @import "tailwindcss";
 @source "../../../../packages/registry/src";
 
+:root {
+  /* JetB Studio — Calibrated Midnight Winter Design Tokens (matched to jetb-home-desktop) */
+  --jetb-bg: #07182a;
+  --jetb-bg-elevated: #091930;
+  --jetb-surface: #0f2238;
+  --jetb-surface-2: #132b43;
+  --jetb-surface-hover: #193554;
+  --jetb-surface-glass: rgba(15, 34, 56, 0.72);
+
+  --jetb-text: #f3f8fc;
+  --jetb-text-secondary: #c8d8ea;
+  --jetb-text-muted: #8ea9c7;
+
+  --jetb-border: rgba(122, 179, 224, 0.2);
+  --jetb-border-strong: rgba(146, 204, 246, 0.4);
+  --jetb-border-active: rgba(96, 152, 255, 0.72);
+
+  --jetb-accent: #2e65f5;
+  --jetb-accent-end: #4f75ff;
+  --jetb-accent-hover: #2558e4;
+  --jetb-accent-soft: rgba(54, 108, 226, 0.22);
+  --jetb-aurora-cyan: #16c2b6;
+  --jetb-aurora-blue: #104b8f;
+  --jetb-crane-gold: #dbac74;
+
+  --jetb-success: #34d399;
+  --jetb-warning: #fbbf24;
+  --jetb-danger: #f87171;
+
+  --jetb-radius-sm: 10px;
+  --jetb-radius-md: 14px;
+  --jetb-radius-lg: 20px;
+  --jetb-radius-xl: 26px;
+
+  --jetb-shadow-card: 0 20px 44px -18px rgba(2, 10, 24, 0.82);
+  --jetb-shadow-accent: 0 10px 26px -6px rgba(46, 101, 245, 0.58);
+  --jetb-focus-ring: #7da3ff;
+}
+
+.jetb-studio-shell {
+  background-color: var(--jetb-bg);
+  color: var(--jetb-text);
+  color-scheme: dark;
+  caret-color: var(--jetb-focus-ring);
+  scrollbar-color: rgba(140, 164, 194, 0.3) transparent;
+}
+
+/* Prevent duplicate clear 'x' icons next to our accessible custom clear button */
+.jetb-studio-shell input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.jetb-glass {
+  background: linear-gradient(
+    172deg,
+    rgba(15, 29, 51, 0.84) 0%,
+    rgba(10, 20, 38, 0.78) 100%
+  );
+  border: 1px solid var(--jetb-border);
+  backdrop-filter: blur(16px) saturate(120%);
+  -webkit-backdrop-filter: blur(16px) saturate(120%);
+  box-shadow: var(--jetb-shadow-card);
+}
+
+/* Multi-layered Arctic aurora & sidebar mountain mask utilities */
+@keyframes jetb-aurora-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(16px, -6px, 0) scale(1.03);
+    opacity: 0.68;
+  }
+}
+
+.jetb-aurora-photo-mask {
+  mask-image: radial-gradient(
+    ellipse 86% 96% at 72% 24%,
+    rgba(0, 0, 0, 1) 28%,
+    rgba(0, 0, 0, 0.72) 58%,
+    rgba(0, 0, 0, 0) 96%
+  );
+  -webkit-mask-image: radial-gradient(
+    ellipse 86% 96% at 72% 24%,
+    rgba(0, 0, 0, 1) 28%,
+    rgba(0, 0, 0, 0.72) 58%,
+    rgba(0, 0, 0, 0) 96%
+  );
+}
+
+.jetb-hero-aurora-veil {
+  background:
+    radial-gradient(ellipse 42% 52% at 66% 18%, rgba(22, 194, 182, 0.24), transparent 66%),
+    radial-gradient(ellipse 36% 46% at 84% 26%, rgba(46, 101, 245, 0.2), transparent 68%);
+  mix-blend-mode: screen;
+  animation: jetb-aurora-drift 24s ease-in-out infinite;
+}
+
+.jetb-sidebar-mountain-mask {
+  mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.25) 28%,
+    rgba(0, 0, 0, 1) 48%,
+    rgba(0, 0, 0, 0.92) 84%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 0%,
+    rgba(0, 0, 0, 0.25) 28%,
+    rgba(0, 0, 0, 1) 48%,
+    rgba(0, 0, 0, 0.92) 84%,
+    rgba(0, 0, 0, 0.2) 100%
+  );
+}
+
+.jetb-sidebar-mist-drift {
+  background:
+    radial-gradient(ellipse 80% 42% at 24% 28%, rgba(25, 193, 176, 0.16), transparent 68%),
+    radial-gradient(ellipse 75% 36% at 72% 84%, rgba(14, 150, 165, 0.14), transparent 72%);
+  mix-blend-mode: screen;
+  animation: jetb-aurora-drift 26s ease-in-out infinite;
+}
+
+.jetb-sidebar-aurora {
+  background: linear-gradient(180deg, #091930 0%, #0b1c36 52%, #07172d 100%);
+}
+
+.jetb-cta-primary {
+  background: linear-gradient(135deg, #2e65f5 0%, #4f75ff 58%, #5e89ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 10px 26px -6px rgba(46, 101, 245, 0.62);
+}
+
+.jetb-cta-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2457e6 0%, #4368f5 58%, #547ef8 100%);
+}
+
+.jetb-search-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(25, 50, 78, 0.58) 0%,
+    rgba(13, 30, 52, 0.64) 100%
+  );
+  border: 1px solid rgba(140, 198, 242, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 16px 36px -14px rgba(2, 12, 28, 0.78);
+  backdrop-filter: blur(14px) saturate(125%);
+  -webkit-backdrop-filter: blur(14px) saturate(125%);
+}
+
+/* Scoped Puck visual editor chrome in JetB Midnight theme.
+   Never leaks inside the Puck preview iframe so user website canvas stays neutral & bright. */
+.jetb-puck-shell {
+  --puck-color-surface: #0d182b;
+  --puck-color-surface-muted: #122139;
+  --puck-color-surface-subtle: #0a1323;
+  --puck-color-surface-inverse: #192d4e;
+  --puck-color-border: rgba(136, 188, 232, 0.18);
+  --puck-color-border-hover: rgba(156, 210, 250, 0.4);
+  --puck-color-border-muted: rgba(136, 188, 232, 0.12);
+  --puck-color-border-inverse: rgba(136, 188, 232, 0.28);
+  --puck-color-text: #f1f5f9;
+  --puck-color-text-secondary: #b8cce2;
+  --puck-color-text-muted: #8ea5c2;
+  --puck-color-text-subtle: #7890ae;
+  --puck-color-text-inverse: #ffffff;
+  --puck-color-interactive: #4f75ff;
+  --puck-color-interactive-hover: #6487ff;
+  --puck-color-interactive-active: #3d64f5;
+  --puck-color-interactive-soft: rgba(79, 117, 255, 0.18);
+  --puck-color-interactive-soft-hover: rgba(79, 117, 255, 0.28);
+  --puck-color-interactive-subtle: rgba(79, 117, 255, 0.24);
+  --puck-color-interactive-neutral-hover: rgba(148, 184, 224, 0.14);
+  --puck-color-focus-ring: #7da3ff;
+  --puck-color-selection-bg: rgba(79, 117, 255, 0.2);
+  --puck-color-selection-border: #6d92ff;
+  --puck-color-bg-disabled: #172742;
+  --puck-color-text-disabled: #748aa8;
+
+  --puck-field-color-bg: #091324;
+  --puck-field-color-border: rgba(136, 188, 232, 0.22);
+  --puck-field-color-border-hover: rgba(156, 210, 250, 0.45);
+  --puck-field-color-border-focus: #7da3ff;
+  --puck-field-color-text: #f1f5f9;
+  --puck-field-label-color-text: #c6d7ea;
+  --puck-field-label-color-icon: #8ea5c2;
+  --puck-drawer-item-color-bg: #112038;
+  --puck-drawer-item-color-bg-hover: #182c4c;
+  --puck-drawer-item-color-border: rgba(136, 188, 232, 0.2);
+  --puck-drawer-item-color-text: #e2ecf8;
+  --puck-drawer-item-color-text-hover: #ffffff;
+  --puck-header-color-bg: #0b1628;
+  --puck-header-color-text: #f1f5f9;
+  --puck-sidebar-left-color-bg: #0c172a;
+  --puck-sidebar-right-color-bg: #0c172a;
+  --puck-pluginbar-color-bg: #091222;
+  --puck-pluginbar-color-bg-hover: rgba(79, 117, 255, 0.16);
+  --puck-pluginbar-color-text: #8ea5c2;
+  --puck-pluginbar-color-text-hover: #e2ecf8;
+  --puck-pluginbar-color-text-selected: #84abff;
+
+  /* Neutral light editing stage so the white website canvas stays true to user colors */
+  --puck-canvas-color-bg: #e8eef6;
+  --puck-canvas-preview-color-bg: #ffffff;
+  --puck-canvas-color-text: #0f172a;
+}
+
+.jetb-puck-shell input,
+.jetb-puck-shell textarea,
+.jetb-puck-shell select {
+  color-scheme: dark;
+}
+
+/* Force Puck canvas bar and preview iframe back to neutral light color-scheme
+   so the user's editing canvas never picks up dark studio backdrop chrome. */
+.jetb-puck-shell [class*="PuckCanvas"] {
+  color-scheme: light;
+}
+
+.jetb-puck-shell [class*="PuckCanvas"] select {
+  color-scheme: light;
+  color: #0f172a;
+}
+
+.jetb-puck-shell iframe {
+  color-scheme: light;
+  background-color: #ffffff;
+}
+
+/* Puck mirrors host <body> classes into its preview iframe; reset ONLY the iframe document to neutral light */
+body:has(#frame-root) {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+  color-scheme: light;
+}
+
+/* ---------------- Login / Register Winter Stage ---------------- */
 .winter-auth-stage {
-  caret-color: #7da3ff;
+  caret-color: var(--jetb-focus-ring);
   color-scheme: dark;
   scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
 }
@@ -40,14 +284,18 @@
   box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.82);
 }
 
-.winter-auth-stage ::selection {
+.winter-auth-stage ::selection,
+.jetb-studio-shell ::selection {
   background-color: rgba(79, 117, 255, 0.36);
   color: #f8fafc;
 }
 
 .winter-auth-stage input:-webkit-autofill,
 .winter-auth-stage input:-webkit-autofill:hover,
-.winter-auth-stage input:-webkit-autofill:focus {
+.winter-auth-stage input:-webkit-autofill:focus,
+.jetb-studio-shell input:-webkit-autofill,
+.jetb-studio-shell input:-webkit-autofill:hover,
+.jetb-studio-shell input:-webkit-autofill:focus {
   -webkit-text-fill-color: #f1f5f9;
   box-shadow: 0 0 0 1000px #0d1d34 inset;
   transition: background-color 9999s ease-in-out 0s;
@@ -87,8 +335,118 @@
   .winter-aurora-canvas {
     opacity: 0.72;
   }
+  .jetb-hero-aurora-veil,
+  .jetb-sidebar-mist-drift,
   .winter-auth-swap-forward,
   .winter-auth-swap-backward {
     animation: none;
   }
+}
+
+.auth-theme-switch {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid rgba(150, 186, 229, 0.3);
+  border-radius: 999px;
+  background: rgba(11, 27, 49, 0.72);
+  backdrop-filter: blur(12px);
+}
+.auth-theme-switch button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  color: #c8d8ea;
+  font-size: 12px;
+  font-weight: 700;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+.auth-theme-switch button:hover { color: #fff; background: rgba(107, 153, 230, 0.2); }
+.auth-theme-switch button[aria-pressed="true"] { color: #fff; background: #315fe8; }
+@media (max-width: 480px) {
+  .auth-theme-switch button { padding: 8px 9px; }
+  .auth-theme-switch button span { display: none; }
+}
+
+
+/* Sakura auth theme keeps the shared form and 3D construction scene. */
+.sakura-auth-stage {
+  color-scheme: light;
+  color: #4c3154;
+  background: #f8f6fb url("/images/jetb/login-sakura-backdrop.png") center / cover no-repeat;
+  background-position: calc(50% + var(--sakura-parallax, 0px)) center;
+  caret-color: #a82f68;
+  scrollbar-color: #d6a7c0 transparent;
+}
+
+.sakura-auth-stage .auth-theme-switch { background: rgba(255, 248, 252, 0.88); border-color: #dca7c1; }
+.sakura-auth-stage .auth-theme-switch button { color: #704d67; }
+.sakura-auth-stage .auth-theme-switch button:hover { color: #84244f; background: #f7d9e7; }
+.sakura-auth-stage .auth-theme-switch button[aria-pressed="true"] { color: #fff; background: #a82f68; }
+
+.sakura-auth-stage header a > span > span span:first-child { color: #4c3154; }
+.sakura-auth-stage header a > span > span span:last-child { color: #705a72; }
+.sakura-auth-stage ::selection { background: #edb6d2; color: #412646; }
+
+.sakura-auth-stage .winter-auth-card {
+  background: linear-gradient(155deg, rgba(255, 252, 254, 0.96), rgba(255, 241, 248, 0.92));
+  border-color: #d99db8;
+  box-shadow: 0 26px 64px -20px rgba(115, 64, 103, 0.29);
+  backdrop-filter: blur(18px);
+  transition: transform 300ms ease, box-shadow 300ms ease, border-color 300ms ease;
+}
+
+.sakura-auth-stage .winter-auth-card:hover {
+  transform: translateY(-3px);
+  border-color: #bf5e8f;
+  box-shadow: 0 33px 70px -20px rgba(145, 75, 120, 0.38);
+}
+
+.sakura-auth-stage [role="tablist"] {
+  background: #f3dce8;
+  border-color: #e7bfd2;
+  box-shadow: inset 0 1px 2px rgba(106, 66, 98, 0.08);
+}
+
+.sakura-auth-stage [role="tablist"] > span { background: #a82f68; box-shadow: 0 7px 16px -5px rgba(168, 47, 104, 0.45); }
+.sakura-auth-stage [role="tablist"] button[aria-selected="false"] { color: #63485c; }
+.sakura-auth-stage [role="tablist"] button[aria-selected="false"]:hover { color: #8c2255; }
+.sakura-auth-stage .winter-auth-card h1 { color: #56335d; }
+.sakura-auth-stage .winter-auth-card p { color: #66546a; }
+.sakura-auth-stage .winter-auth-card form > div:has(input) { border-color: #bea5b5; }
+.sakura-auth-stage .winter-auth-card form > div:has(input):hover { border-color: #b74c7e; }
+.sakura-auth-stage .winter-auth-card form > div:has(input):focus-within { border-color: #a82f68; }
+.sakura-auth-stage .winter-auth-card form svg { color: #80677d; }
+.sakura-auth-stage .winter-auth-card form input { color: #36273c; }
+.sakura-auth-stage .winter-auth-card form input::placeholder { color: #6d5a70; opacity: 1; }
+.sakura-auth-stage .winter-auth-card form span.font-semibold { color: #4c3950; }
+.sakura-auth-stage .winter-auth-card form a { color: #9c245e; }
+.sakura-auth-stage .winter-auth-card form button[type="submit"] { background: linear-gradient(115deg, #a82f68, #6856b7); box-shadow: 0 14px 28px -8px rgba(143, 54, 119, 0.38); }
+.sakura-auth-stage .winter-auth-card form button[type="submit"] svg { color: #fff; }
+.sakura-auth-stage .winter-auth-card form button[type="submit"]:hover { background: linear-gradient(115deg, #92265a, #5947a4); transform: translateY(-2px); box-shadow: 0 19px 31px -8px rgba(143, 54, 119, 0.47); }
+.sakura-auth-stage .winter-auth-card form [role="alert"] { color: #963451; background: #ffedf2; border-color: #e9a9bd; }
+.sakura-auth-stage input:-webkit-autofill,
+.sakura-auth-stage input:-webkit-autofill:hover,
+.sakura-auth-stage input:-webkit-autofill:focus { -webkit-text-fill-color: #36273c; box-shadow: 0 0 0 1000px #fff3f8 inset; }
+.sakura-auth-stage button:focus-visible, .sakura-auth-stage a:focus-visible { outline: 2px solid #a82f68; outline-offset: 3px; }
+
+.sakura-auth-stage .winter-orbit-badge {
+  color: #56335d;
+  background: rgba(255, 246, 250, 0.9);
+  border-color: #dca7c1;
+  box-shadow: 0 13px 25px -12px rgba(131, 72, 113, 0.31);
+}
+.sakura-auth-stage .winter-orbit-badge:hover { background: #fff0f6; border-color: #b84f82; }
+.sakura-auth-stage .winter-orbit-badge > span:first-of-type { color: #92365f; background: #f8d6e5; }
+.sakura-auth-stage .winter-orbit-badge canvas { display: none; }
+.sakura-auth-stage .auth-construction-backlight { background: radial-gradient(ellipse, rgba(230, 155, 194, 0.32), rgba(201, 165, 216, 0.12) 48%, transparent 74%); }
+.sakura-auth-stage .construction-shell { filter: drop-shadow(0 22px 23px rgba(97, 80, 129, 0.13)); transition: filter 300ms ease; }
+.sakura-auth-stage .construction-shell:hover { filter: drop-shadow(0 25px 26px rgba(143, 90, 139, 0.24)); }
+
+.sakura-petals { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .sakura-petals { display: none; }
+  .sakura-auth-stage .winter-auth-card, .sakura-auth-stage .construction-shell { transition: none; }
 }

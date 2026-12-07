@@ -12,6 +12,7 @@ if (envPath && typeof process.loadEnvFile === "function") {
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  devIndicators: false,
   transpilePackages: [
     "@builder/db",
     "@builder/registry",

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
-import { db, desc, eq, projects } from "@builder/db";
+import { db, desc, documents, eq, projects } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
+import { extractProjectContentPreview } from "@/lib/studio-helpers";
 import {
   CanvaHomeDashboard,
   type ProjectSummary,
@@ -26,9 +27,36 @@ export default async function HomePage() {
     .where(eq(projects.ownerId, user.id))
     .orderBy(desc(projects.updatedAt));
 
+  // Load each project's latest real document snapshot to render truthful miniature content previews
+  const previewByProject = new Map<
+    string,
+    ReturnType<typeof extractProjectContentPreview>
+  >();
+  if (rows.length > 0) {
+    const docRows = await db
+      .select({
+        projectId: documents.projectId,
+        dataJson: documents.dataJson,
+      })
+      .from(documents)
+      .innerJoin(projects, eq(documents.projectId, projects.id))
+      .where(eq(projects.ownerId, user.id))
+      .orderBy(desc(documents.updatedAt));
+
+    for (const doc of docRows) {
+      if (!previewByProject.has(doc.projectId)) {
+        previewByProject.set(
+          doc.projectId,
+          extractProjectContentPreview(doc.dataJson)
+        );
+      }
+    }
+  }
+
   const initialProjects: ProjectSummary[] = rows.map((r) => ({
     ...r,
     updatedAt: r.updatedAt.toISOString(),
+    contentPreview: previewByProject.get(r.id),
   }));
 
   return (

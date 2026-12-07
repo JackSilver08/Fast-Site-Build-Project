@@ -12,17 +12,22 @@ import { useRouter } from "next/navigation";
 import {
   Eye,
   EyeOff,
+  Flower2,
   KeyRound,
   Mail,
-  Sparkles,
+  Moon,
   User,
 } from "lucide-react";
 import { FrostedIceFrame, WinterSnowBackdrop } from "./WinterSnowBackdrop";
 import { ConstructionScene } from "./ConstructionScene";
 import { OrbitFeatureBadges } from "./OrbitFeatureBadges";
+import { JetBBrandMark } from "./JetBBrandMark";
+import { SakuraPetalCanvas } from "./SakuraPetalCanvas";
 
 interface AuthScreenProps {
   mode: "login" | "register";
+  initialTheme?: "winter" | "sakura";
+  preview?: boolean;
 }
 
 function OpenDoorIcon() {
@@ -46,9 +51,11 @@ function OpenDoorIcon() {
   );
 }
 
-export function AuthScreen({ mode }: AuthScreenProps) {
+export function AuthScreen({ mode, initialTheme = "winter", preview = false }: AuthScreenProps) {
   const router = useRouter();
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const [theme, setTheme] = useState<"winter" | "sakura">(preview ? "sakura" : initialTheme);
+  const isSakura = theme === "sakura";
   const hasSwitchedRef = useRef(false);
   const [activeMode, setActiveMode] = useState<"login" | "register">(mode);
   const isRegister = activeMode === "register";
@@ -83,11 +90,17 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   }, []);
 
   function triggerCardSnowShed(strength?: number) {
+    if (isSakura) return;
     window.dispatchEvent(
       new CustomEvent("winter:shed", {
         detail: strength === undefined ? { kind: "primary" } : { kind: "primary", strength },
       })
     );
+  }
+
+  function selectTheme(next: "winter" | "sakura") {
+    setTheme(next);
+    if (!preview) document.cookie = `jetb_auth_theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
 
   function switchMode(nextMode: "login" | "register") {
@@ -96,7 +109,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
     setError(null);
     setActiveMode(nextMode);
     triggerCardSnowShed(0.16);
-    const nextPath = nextMode === "register" ? "/register" : "/login";
+    const nextPath = preview ? "/sakura-preview" : nextMode === "register" ? "/register" : "/login";
     if (window.location.pathname !== nextPath) {
       window.history.pushState({ authMode: nextMode }, "", nextPath);
     }
@@ -120,6 +133,11 @@ export function AuthScreen({ mode }: AuthScreenProps) {
 
     if (isRegister && password !== confirmPassword) {
       setError("Mật khẩu xác nhận không khớp");
+      return;
+    }
+
+    if (preview) {
+      setError("Đây là bản mô phỏng; không có dữ liệu nào được gửi đi.");
       return;
     }
 
@@ -161,40 +179,39 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   return (
     <div
       ref={stageRef}
-      className="winter-auth-stage relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#14151b] text-slate-100"
+      className={`winter-auth-stage relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#14151b] text-slate-100${isSakura ? " sakura-auth-stage" : ""}`}
     >
       {/* Atmospheric dark winter sky backdrop (dynamic aurora clouds render on canvas) */}
-      <div
+      {!isSakura && <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage:
             "radial-gradient(ellipse 55% 45% at 70% 68%, rgba(22, 100, 134, 0.2), transparent 76%), radial-gradient(ellipse 48% 55% at 20% 48%, rgba(49, 72, 128, 0.14), transparent 80%), linear-gradient(180deg, #0a1220 0%, #0e1a2b 58%, #09111f 100%)",
         }}
-      />
+      />}
 
       {/* Interactive Canvas 2D: stochastic aurora clouds, micro-dots, snowfall & shedding snowbanks */}
-      <WinterSnowBackdrop containerRef={stageRef} enabled />
+      {!isSakura && <WinterSnowBackdrop containerRef={stageRef} enabled />}
+      {isSakura && <SakuraPetalCanvas containerRef={stageRef} />}
 
       {/* Minimalist Top Bar (brand only; login/register switcher lives inside the card) */}
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6 sm:px-10 xl:max-w-[1320px]">
         <Link
-          href="/login"
+          href={preview ? "/sakura-preview" : "/login"}
           onClick={(e) => handleModeLinkClick("login", e)}
-          className="flex items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6d8eff]"
+          className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-[#4f75ff] to-[#6366f1] text-white shadow-[0_8px_20px_-6px_rgba(79,117,255,0.65)]">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-base font-bold tracking-tight text-slate-100">
-              AI Website Builder
-            </span>
-            <span className="hidden rounded-full border border-[#7da3ff]/25 bg-[#4f75ff]/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#9db9ff] sm:inline-block">
-              Studio
-            </span>
-          </div>
+          <JetBBrandMark />
         </Link>
+        <div className="auth-theme-switch" role="group" aria-label="Chủ đề giao diện">
+          <button type="button" aria-label="Chủ đề Đêm Bắc Cực" aria-pressed={!isSakura} onClick={() => selectTheme("winter")}>
+            <Moon size={16} aria-hidden="true" /><span>Đêm Bắc Cực</span>
+          </button>
+          <button type="button" aria-label="Chủ đề Hoa anh đào" aria-pressed={isSakura} onClick={() => selectTheme("sakura")}>
+            <Flower2 size={16} aria-hidden="true" /><span>Hoa anh đào</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Centered Content (preserved 2-column grid layout) */}
@@ -205,7 +222,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
           className="winter-auth-card relative mx-auto w-full max-w-[420px] overflow-hidden rounded-[26px] border p-7 sm:p-8 lg:mx-0 xl:max-w-[500px] xl:p-10"
         >
           {/* Procedural 3D cracked glacial ice border & frozen corner crust */}
-          <FrostedIceFrame />
+          {!isSakura && <FrostedIceFrame />}
 
           <div className="relative z-10">
             {/* In-card sliding segmented switcher */}
@@ -375,7 +392,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
                     {isRegister ? "Đã có tài khoản ?" : "Chưa có tài khoản ?"}
                   </span>
                   <Link
-                    href={isRegister ? "/login" : "/register"}
+                    href={preview ? "/sakura-preview" : isRegister ? "/login" : "/register"}
                     onClick={(e) =>
                       handleModeLinkClick(isRegister ? "login" : "register", e)
                     }
@@ -416,10 +433,10 @@ export function AuthScreen({ mode }: AuthScreenProps) {
           {/* Soft ambient winter backlight behind illustration */}
           <div
             aria-hidden="true"
-            className="absolute inset-8 rounded-full bg-gradient-to-tr from-[#1e6f8c]/30 via-[#2b7da0]/14 to-[#687ccc]/12 blur-3xl"
+            className="auth-construction-backlight absolute inset-8 rounded-full bg-gradient-to-tr from-[#1e6f8c]/30 via-[#2b7da0]/14 to-[#687ccc]/12 blur-3xl"
           />
           {/* Orbiting interactive feature badges with zero-lag attached snow caps */}
-          <OrbitFeatureBadges enabled />
+          <OrbitFeatureBadges enabled snowEnabled={!isSakura} />
 
           {/* Ground contact shadow under illustration */}
           <div
@@ -427,7 +444,7 @@ export function AuthScreen({ mode }: AuthScreenProps) {
             className="absolute bottom-8 h-7 w-[76%] rounded-full bg-black/55 blur-xl"
           />
 
-          <ConstructionScene snowEnabled showControls={false} />
+          <ConstructionScene snowEnabled={!isSakura} showControls={false} theme={theme} />
         </div>
       </main>
     </div>

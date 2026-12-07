@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Website Builder — Build Fast. Edit Freely. Own Your Code.",
+  title: "JetB Studio — Tạo và chỉnh sửa website trực quan",
   description:
-    "Tạo website bằng AI, chỉnh sửa trực quan với Puck Visual Editor và tải mã nguồn HTML/CSS/JS độc lập.",
+    "Tạo website nhanh từ ý tưởng và mẫu khởi đầu, chỉnh sửa trực quan với JetB Studio Visual Editor.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="vi">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">
+      <body className="min-h-screen bg-[var(--jetb-bg)] text-[var(--jetb-text)] antialiased">
         {children}
       </body>
     </html>

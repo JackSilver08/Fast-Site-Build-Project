@@ -32,6 +32,7 @@ export interface BadgeMotionState {
 
 interface OrbitFeatureBadgesProps {
   enabled?: boolean;
+  snowEnabled?: boolean;
 }
 
 const BADGE_ITEMS = [
@@ -225,7 +226,7 @@ function drawBadgeSnowCap(
   ctx.restore();
 }
 
-export function OrbitFeatureBadges({ enabled = true }: OrbitFeatureBadgesProps) {
+export function OrbitFeatureBadges({ enabled = true, snowEnabled = true }: OrbitFeatureBadgesProps) {
   const layerRef = useRef<HTMLDivElement | null>(null);
   const badgeElsRef = useRef<Array<HTMLButtonElement | null>>([null, null, null]);
   const capElsRef = useRef<Array<HTMLCanvasElement | null>>([null, null, null]);
@@ -261,7 +262,7 @@ export function OrbitFeatureBadges({ enabled = true }: OrbitFeatureBadgesProps) 
   ) {
     const el = badgeElsRef.current[badgeIndex];
     const st = statesRef.current[badgeIndex];
-    if (!el || !st || st.snowFill < 0.08) return;
+    if (!snowEnabled || !el || !st || st.snowFill < 0.08) return;
 
     const removed = Math.min(st.snowFill, st.snowFill * strength);
     st.snowFill = Math.max(0.05, st.snowFill - removed);
@@ -561,7 +562,7 @@ export function OrbitFeatureBadges({ enabled = true }: OrbitFeatureBadgesProps) 
               );
             }
           }}
-          aria-label={`${label} — kéo để di chuyển hoặc bấm để rung tuyết`}
+          aria-label={`${label} — kéo để di chuyển${snowEnabled ? " hoặc bấm để rung tuyết" : ""}`}
           className="winter-orbit-badge pointer-events-auto absolute left-0 top-0 flex cursor-grab touch-none select-none items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-semibold text-slate-100 backdrop-blur-md transition-colors hover:border-sky-200/50 active:cursor-grabbing focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7da3ff]"
           style={{ willChange: "transform, opacity" }}
         >

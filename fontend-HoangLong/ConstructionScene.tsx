@@ -17,6 +17,27 @@ import {
 } from "./construction-snow";
 import "./construction-scene.css";
 
+const SAKURA_COLORS: Record<string, string> = {
+  "1e3057": "#705676", // platform
+  "4779ee": "#ad6498", // browser frame
+  "c2d3ff": "#ffe4ef",
+  "dce4ff": "#fff4f8",
+  "3482f5": "#a82f68", // website header
+  "e2ebff": "#fff0f6",
+  "c6d9ff": "#f7c9df",
+  "aebef3": "#eabbd2",
+  "7875ea": "#8465ad",
+  "2755b1": "#775b90", // workers
+  "254c9f": "#68517f",
+  "24488e": "#624b79",
+  "1b347d": "#54436d",
+  "1a3275": "#4e3e67",
+  "2188ef": "#b86599",
+  "329afa": "#d285af",
+  "b4df3f": "#e7b4c9",
+  "aedb3f": "#e0a7c0",
+};
+
 function mat(color: string) {
   return new THREE.MeshStandardMaterial({ color, roughness: 0.52, metalness: 0.08 });
 }
@@ -240,7 +261,7 @@ function snowStrip(
   };
 
   reset(false);
-  return { reset, deposit, shed, refill };
+  return { reset, deposit, shed, refill, mesh };
 }
 function build(scene: THREE.Scene) {
   const platform = box(scene, [9.2, 0.23, 3.9], [0, -0.16, 0], "#1e3057", 0.14);
@@ -697,15 +718,19 @@ function createFragments(scene: THREE.Scene) {
 export function ConstructionScene({
   snowEnabled = true,
   showControls = true,
+  theme = "winter",
 }: {
   snowEnabled?: boolean;
   showControls?: boolean;
+  theme?: "winter" | "sakura";
 }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const resetRef = useRef<() => void>(() => {});
   const meteorRef = useRef<() => void>(() => {});
   const autoLoopRef = useRef(true);
   const snowEnabledRef = useRef(snowEnabled);
+  const stageVisualRef = useRef<Stage | null>(null);
+  const baseColorsRef = useRef(new Map<THREE.MeshStandardMaterial, string>());
   const [phase, setPhase] = useState("Đang chuẩn bị công trình 3D");
   const [unavailable, setUnavailable] = useState(false);
   const [autoLoop, setAutoLoop] = useState(true);
@@ -740,6 +765,11 @@ export function ConstructionScene({
     light.shadow.camera.right = light.shadow.camera.top = 11;
     world.add(light);
     const stage = build(world);
+    stageVisualRef.current = stage;
+    world.traverse((object) => {
+      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial)
+        baseColorsRef.current.set(object.material, object.material.color.getHexString());
+    });
     const snow = createSnowField(world);
     const meteors = Array.from({ length: MAX_FLYING }, () => createMeteor(world));
     const fragments = createFragments(world);
@@ -967,6 +997,8 @@ export function ConstructionScene({
       document.removeEventListener("visibilitychange", resetElapsed);
       observer.disconnect();
       controls.dispose();
+      stageVisualRef.current = null;
+      baseColorsRef.current.clear();
       const materials = new Set<THREE.Material>();
       world.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
@@ -982,6 +1014,16 @@ export function ConstructionScene({
       renderer.domElement.remove();
     };
   }, []);
+
+  useEffect(() => {
+    const stage = stageVisualRef.current;
+    if (!stage) return;
+    for (const [material, original] of baseColorsRef.current)
+      material.color.set(theme === "sakura" ? SAKURA_COLORS[original] ?? `#${original}` : `#${original}`);
+    stage.mastSnow.visible = snowEnabled;
+    for (const cap of Object.values(stage.snowCaps)) cap.mesh.visible = snowEnabled;
+    if (theme === "sakura") console.assert((stage.platform.material as THREE.MeshStandardMaterial).color.getHexString() === "705676", "Sakura scene palette was not applied");
+  }, [theme, snowEnabled]);
 
   return (
     <section className="construction-shell relative z-10 w-full max-w-[520px]" aria-label="Công trình xây dựng website 3D">

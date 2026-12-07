@@ -592,16 +592,16 @@ export const TransformHandles = memo(function TransformHandles({
         }}
       />
 
-      {/* Freeform body drag surface (yields pointer events while inline text editing is active) */}
-      {isFreeformChild && !inlineEditing && (
+      {/* Selection surface for every element; freeform elements also support direct dragging. */}
+      {!inlineEditing && (
         <div
           onPointerDown={handleBodyMovePointerDown}
           onDoubleClick={handleSurfaceDoubleClick}
-          title="Kéo để di chuyển • Nhấp đúp để sửa chữ / cắt ảnh"
+          title={isFreeformChild ? "Kéo để di chuyển tự do • Nhấp đúp để sửa" : "Chọn đối tượng • Kéo tay nắm để đổi kích thước"}
           style={{
             position: "absolute",
             inset: 0,
-            cursor: "move",
+            cursor: isFreeformChild ? "move" : "default",
             pointerEvents: "auto",
           }}
         />
@@ -610,10 +610,6 @@ export const TransformHandles = memo(function TransformHandles({
       {/* 8 Resize handles */}
       {HANDLES.map((h) => {
         const clampedStyle = { ...h.style };
-        if (!isFreeformChild) {
-          if (clampedStyle.left === -5) clampedStyle.left = 1;
-          if (clampedStyle.right === -5) clampedStyle.right = 1;
-        }
         return (
           <div
             key={h.dir}

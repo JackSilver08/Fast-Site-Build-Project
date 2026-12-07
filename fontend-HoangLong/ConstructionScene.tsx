@@ -694,7 +694,13 @@ function createFragments(scene: THREE.Scene) {
   return { burst, draw, clear };
 }
 
-export function ConstructionScene({ snowEnabled = true }: { snowEnabled?: boolean }) {
+export function ConstructionScene({
+  snowEnabled = true,
+  showControls = true,
+}: {
+  snowEnabled?: boolean;
+  showControls?: boolean;
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const resetRef = useRef<() => void>(() => {});
   const meteorRef = useRef<() => void>(() => {});
@@ -982,17 +988,19 @@ export function ConstructionScene({ snowEnabled = true }: { snowEnabled?: boolea
       <div ref={mountRef} className="construction-viewport" aria-hidden="true" />
       {unavailable ? (
         <p className="construction-status">Trình duyệt chưa hỗ trợ cảnh 3D.</p>
-      ) : (
-        <div className="construction-toolbar">
-          <span className="construction-status" aria-live="polite" title={phase}>{phase}</span>
-          <div className="construction-actions">
-            <button type="button" className="construction-meteor-button" onClick={() => meteorRef.current()} aria-label="Gọi thiên thạch phá công trình">☄ Gọi thiên thạch</button>
-            <button type="button" className="construction-loop-button" onClick={() => { autoLoopRef.current = !autoLoopRef.current; setAutoLoop(autoLoopRef.current); }} aria-pressed={autoLoop}>Tự lặp: {autoLoop ? "Bật" : "Tắt"}</button>
-            <button type="button" onClick={() => resetRef.current()} aria-label="Xây lại công trình từ đầu">↺ Xây lại</button>
+      ) : showControls ? (
+        <>
+          <div className="construction-toolbar">
+            <span className="construction-status" aria-live="polite" title={phase}>{phase}</span>
+            <div className="construction-actions">
+              <button type="button" className="construction-meteor-button" onClick={() => meteorRef.current()} aria-label="Gọi thiên thạch phá công trình">☄ Gọi thiên thạch</button>
+              <button type="button" className="construction-loop-button" onClick={() => { autoLoopRef.current = !autoLoopRef.current; setAutoLoop(autoLoopRef.current); }} aria-pressed={autoLoop}>Tự lặp: {autoLoop ? "Bật" : "Tắt"}</button>
+              <button type="button" onClick={() => resetRef.current()} aria-label="Xây lại công trình từ đầu">↺ Xây lại</button>
+            </div>
           </div>
-        </div>
-      )}
-      <p className="construction-hint">Kéo để xoay góc nhìn · Cuộn để phóng to</p>
+          <p className="construction-hint">Kéo để xoay góc nhìn · Cuộn để phóng to</p>
+        </>
+      ) : null}
     </section>
   );
 }

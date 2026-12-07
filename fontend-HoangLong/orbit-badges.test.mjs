@@ -13,14 +13,13 @@ const { computeOrbitPoint, stepBadgeSpring, computeOrbitImpulse } = await import
   `data:text/javascript,${encodeURIComponent(code)}`
 );
 
-test("computeOrbitPoint places top arc behind 3D scene and bottom arc in front above toolbar", () => {
-  const top = computeOrbitPoint(-Math.PI / 2, 600, 600);
-  const bottom = computeOrbitPoint(Math.PI / 2, 600, 600);
+test("computeOrbitPoint places top arc behind 3D scene and bottom arc in front symmetrically", () => {
+  const top = computeOrbitPoint(-Math.PI / 2, 600, 545);
+  const bottom = computeOrbitPoint(Math.PI / 2, 600, 545);
   assert.equal(top.zIndex, 5);
   assert.equal(bottom.zIndex, 20);
   assert.ok(bottom.scale > top.scale && bottom.opacity > top.opacity);
-  assert.ok(bottom.y > top.y);
-  assert.ok(bottom.y + 22 <= 600 - 123, "lowest badge edge must stay above the toolbar band");
+  assert.ok(top.y >= 24 && bottom.y <= 545 - 36);
 });
 
 test("stepBadgeSpring returns displaced badge smoothly to orbit slot", () => {

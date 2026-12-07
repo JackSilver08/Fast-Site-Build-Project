@@ -1451,11 +1451,13 @@ export function WinterSnowBackdrop({
 
     const handleCustomShed = (event: Event) => {
       if (!enabled || prefersReducedMotion) return;
-      const custom = event as CustomEvent<{ kind?: string }>;
+      const custom = event as CustomEvent<{ kind?: string; strength?: number }>;
       const kind = custom.detail?.kind ?? "primary";
+      const strength =
+        custom.detail?.strength ?? (kind === "primary" ? 0.36 : 0.55);
       for (const el of ledges.keys()) {
         if (el.dataset.snowLedge === kind) {
-          shedEntireLedge(el, kind === "primary" ? 0.36 : 0.55);
+          shedEntireLedge(el, strength);
         }
       }
     };

@@ -70,9 +70,12 @@ export function computeOrbitPoint(
   containerHeight: number
 ): OrbitPoint {
   const cx = containerWidth * 0.5;
-  const cy = containerHeight * 0.48;
+  // Keep full orbit above the fixed bottom toolbar + caption band (~123px)
+  const topY = 36;
+  const bottomY = Math.max(topY + 180, containerHeight - 166);
+  const cy = (topY + bottomY) * 0.5;
   const rx = Math.max(120, containerWidth * 0.43);
-  const ry = Math.max(150, containerHeight * 0.44);
+  const ry = (bottomY - topY) * 0.5;
 
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
@@ -513,8 +516,9 @@ export function OrbitFeatureBadges({ enabled = true }: OrbitFeatureBadgesProps) 
       const h = layer.clientHeight;
       const angle = orbitRef.current.angle + (idx * Math.PI * 2) / 3;
       const pt = computeOrbitPoint(angle, w, h);
+      const orbitCenterY = (36 + Math.max(216, h - 166)) * 0.5;
       const relX = pt.x + st.offsetX - w * 0.5;
-      const relY = pt.y + st.offsetY - h * 0.48;
+      const relY = pt.y + st.offsetY - orbitCenterY;
       const impulse = computeOrbitImpulse(relX, relY, st.dragVx, st.dragVy);
       orbitRef.current.angularSpeed = Math.max(
         -1.35,

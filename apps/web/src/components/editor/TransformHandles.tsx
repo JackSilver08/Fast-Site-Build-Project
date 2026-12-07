@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { createUsePuck, registerOverlayPortal, useGetPuck } from "@puckeditor/core";
 import type { ElementFrame, ElementLayerMeta } from "@builder/registry";
 import { BsIcon } from "./bs-icons";
@@ -64,7 +64,7 @@ function computeSnapAxis(
   return { snappedPos: Math.round(pos), guide: null };
 }
 
-export function TransformHandles({
+export const TransformHandles = memo(function TransformHandles({
   componentId,
   componentType,
 }: {
@@ -608,27 +608,33 @@ export function TransformHandles({
       )}
 
       {/* 8 Resize handles */}
-      {HANDLES.map((h) => (
-        <div
-          key={h.dir}
-          onPointerDown={(e) => handleResizePointerDown(h.dir, e)}
-          title="Kéo để đổi kích thước (giữ Shift để khóa tỷ lệ)"
-          style={{
-            position: "absolute",
-            width: 10,
-            height: 10,
-            backgroundColor: "#ffffff",
-            border: "2px solid #3b82f6",
-            borderRadius:
-              h.dir.length === 1 ? 4 : 2,
-            cursor: h.cursor,
-            pointerEvents: "auto",
-            zIndex: 55,
-            boxShadow: "0 1px 3px rgba(15,23,42,0.28)",
-            ...h.style,
-          }}
-        />
-      ))}
+      {HANDLES.map((h) => {
+        const clampedStyle = { ...h.style };
+        if (!isFreeformChild) {
+          if (clampedStyle.left === -5) clampedStyle.left = 1;
+          if (clampedStyle.right === -5) clampedStyle.right = 1;
+        }
+        return (
+          <div
+            key={h.dir}
+            onPointerDown={(e) => handleResizePointerDown(h.dir, e)}
+            title="Kéo để đổi kích thước (giữ Shift để khóa tỷ lệ)"
+            style={{
+              position: "absolute",
+              width: 10,
+              height: 10,
+              backgroundColor: "#ffffff",
+              border: "2px solid #3b82f6",
+              borderRadius: h.dir.length === 1 ? 4 : 2,
+              cursor: h.cursor,
+              pointerEvents: "auto",
+              zIndex: 55,
+              boxShadow: "0 1px 3px rgba(15,23,42,0.28)",
+              ...clampedStyle,
+            }}
+          />
+        );
+      })}
 
       {/* Rotate handle */}
       <div
@@ -665,4 +671,4 @@ export function TransformHandles({
       )}
     </div>
   );
-}
+});

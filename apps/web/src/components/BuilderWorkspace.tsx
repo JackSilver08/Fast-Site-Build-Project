@@ -101,10 +101,18 @@ function IframeThemeSync({
         --font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
         --radius: ${theme.borderRadius};
       }
+      html {
+        overflow-x: hidden !important;
+        scrollbar-gutter: stable;
+      }
       body {
         font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
         background-color: ${theme.backgroundColor};
         color: ${theme.textColor};
+        overflow-x: hidden !important;
+      }
+      #frame-root {
+        padding-bottom: 64px;
       }
       .canva-freeform-slot { position: relative; isolation: isolate; }
       ${gridRules}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { Drawer, useGetPuck } from "@puckeditor/core";
 import {
   EDITABLE_TEMPLATES,
@@ -49,7 +49,7 @@ function makeRandomId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export function ComponentLibraryPanel() {
+export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
   const getPuck = useGetPuck();
 
   const [query, setQuery] = useState("");
@@ -108,6 +108,23 @@ export function ComponentLibraryPanel() {
     return appState.data.content.length;
   };
 
+  const focusInsertedBlock = (blockId: string, index: number, zone: string) => {
+    setTimeout(() => {
+      const api = getPuck();
+      api.dispatch({
+        type: "setUi",
+        ui: {
+          itemSelector: { index, zone },
+        },
+      });
+      const iframe = document.getElementById("preview-frame") as HTMLIFrameElement | null;
+      const el =
+        iframe?.contentDocument?.querySelector(`[data-puck-component="${blockId}"]`) ??
+        iframe?.contentDocument?.getElementById(blockId);
+      el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+  };
+
   const handleQuickInsertComponent = (componentType: string) => {
     const { dispatch } = getPuck();
     const newId = makeRandomId(componentType);
@@ -122,15 +139,7 @@ export function ComponentLibraryPanel() {
       id: newId,
     });
 
-    queueMicrotask(() => {
-      const api = getPuck();
-      const latest = api.getItemById(newId);
-      if (!latest) return;
-      api.dispatch({
-        type: "selectItem",
-        selector: { index: destinationIndex, zone: destinationZone },
-      } as never);
-    });
+    focusInsertedBlock(newId, destinationIndex, destinationZone);
   };
 
   const handleInsertTemplate = (preset: EditableTemplatePreset) => {
@@ -151,10 +160,12 @@ export function ComponentLibraryPanel() {
         ...appState.data,
         content: nextContent as typeof appState.data.content,
       },
-      ui: {
-        itemSelector: { index: insertIndex, zone: "root:default-zone" },
-      },
-    } as never);
+    });
+
+    const firstId = String((created[0]?.props as { id?: string } | undefined)?.id ?? "");
+    if (firstId) {
+      focusInsertedBlock(firstId, insertIndex, "root:default-zone");
+    }
   };
 
   return (
@@ -372,4 +383,4 @@ export function ComponentLibraryPanel() {
       </div>
     </div>
   );
-}
+});

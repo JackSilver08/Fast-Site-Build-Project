@@ -1,7 +1,9 @@
 "use client";
 
-import { usePuck, type CustomField } from "@puckeditor/core";
+import { createUsePuck, useGetPuck, type CustomField } from "@puckeditor/core";
 import type { CanonicalBlock } from "../types";
+
+const usePuckSelect = createUsePuck();
 
 export function createSlotManagerField(options: {
   label: string;
@@ -12,7 +14,8 @@ export function createSlotManagerField(options: {
     type: "custom",
     label: options.label,
     render: () => {
-      const { selectedItem, dispatch, getSelectorForId } = usePuck();
+      const selectedItem = usePuckSelect((s) => s.selectedItem);
+      const getPuck = useGetPuck();
 
       if (!selectedItem) return <div />;
       const parentId = String(selectedItem.props?.id ?? "");
@@ -22,7 +25,7 @@ export function createSlotManagerField(options: {
 
       function handleAdd(componentType: string) {
         if (!parentId) return;
-        dispatch({
+        getPuck().dispatch({
           type: "insert",
           componentType,
           destinationIndex: items.length,
@@ -31,6 +34,7 @@ export function createSlotManagerField(options: {
       }
 
       function handleSelectChild(childId: string) {
+        const { dispatch, getSelectorForId } = getPuck();
         const selector = getSelectorForId(childId);
         if (selector) {
           dispatch({
@@ -42,7 +46,7 @@ export function createSlotManagerField(options: {
 
       function handleMove(fromIndex: number, toIndex: number) {
         if (toIndex < 0 || toIndex >= items.length) return;
-        dispatch({
+        getPuck().dispatch({
           type: "reorder",
           sourceIndex: fromIndex,
           destinationIndex: toIndex,
@@ -51,7 +55,7 @@ export function createSlotManagerField(options: {
       }
 
       function handleRemove(index: number) {
-        dispatch({
+        getPuck().dispatch({
           type: "remove",
           index,
           zone,

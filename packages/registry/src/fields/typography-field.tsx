@@ -86,7 +86,7 @@ export function createTypographyField(
 
           {/* Font weight & Alignment */}
           <div className="grid grid-cols-2 gap-2">
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block text-[11px] font-medium text-slate-600">
                 Độ đậm
               </label>
@@ -99,7 +99,7 @@ export function createTypographyField(
                       | undefined,
                   })
                 }
-                className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                className="w-full min-w-0 rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
               >
                 <option value="">Mặc định</option>
                 <option value="400">Thường (400)</option>
@@ -110,7 +110,7 @@ export function createTypographyField(
               </select>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <label className="mb-1 block text-[11px] font-medium text-slate-600">
                 Căn lề
               </label>
@@ -135,7 +135,7 @@ export function createTypographyField(
 
           {/* Line height & Letter spacing */}
           <div className="grid grid-cols-2 gap-2">
-            <div>
+            <div className="min-w-0">
               <div className="mb-1 flex justify-between text-[11px] text-slate-600">
                 <span>Cao dòng</span>
                 <span className="font-mono">
@@ -149,11 +149,11 @@ export function createTypographyField(
                 step={0.05}
                 value={style.lineHeight ?? 1.4}
                 onChange={(e) => patch({ lineHeight: Number(e.target.value) })}
-                className="w-full accent-[#4f75ff]"
+                className="w-full min-w-0 accent-[#4f75ff]"
               />
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div className="mb-1 flex justify-between text-[11px] text-slate-600">
                 <span>Giãn chữ (px)</span>
                 <span className="font-mono">
@@ -169,7 +169,7 @@ export function createTypographyField(
                 onChange={(e) =>
                   patch({ letterSpacing: Number(e.target.value) })
                 }
-                className="w-full accent-[#4f75ff]"
+                className="w-full min-w-0 accent-[#4f75ff]"
               />
             </div>
           </div>

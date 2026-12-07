@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   createUsePuck,
   registerOverlayPortal,
@@ -37,7 +37,7 @@ const TEXT_TYPES = new Set([
 
 const ALIGN_TYPES = new Set(["Heading", "TextBlock", "HeroSection", "Card"]);
 
-function FloatingToolbarInner({
+const FloatingToolbarInner = memo(function FloatingToolbarInner({
   componentId,
   componentType,
 }: {
@@ -65,7 +65,8 @@ function FloatingToolbarInner({
     const parent = el.parentElement;
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
-    setPlaceBelow(rect.top < 54);
+    const next = rect.top < 54;
+    setPlaceBelow((prev) => (prev === next ? prev : next));
   }, [componentId]);
 
   const { appState, dispatch, getItemById, getSelectorForId, getParentById } = getPuck();
@@ -568,7 +569,7 @@ function FloatingToolbarInner({
       )}
     </div>
   );
-}
+});
 
 export function FloatingComponentOverlay({
   children,

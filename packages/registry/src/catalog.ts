@@ -148,6 +148,12 @@ export const ImageBlockPropsSchema = z.object({
   src: z.string().min(1).max(500),
   alt: z.string().max(200),
   rounded: z.enum(["none", "md", "xl"]).default("xl"),
+  layerMode: z.enum(["flow", "front", "behind", "background"]).default("flow"),
+  anchor: z
+    .enum(["center", "top-left", "top-right", "bottom-left", "bottom-right"])
+    .default("center"),
+  widthPercent: z.number().min(10).max(100).default(100),
+  opacity: z.number().min(10).max(100).default(100),
   caption: z.string().max(200).optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
 });

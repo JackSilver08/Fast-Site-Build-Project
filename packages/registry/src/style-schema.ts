@@ -21,6 +21,10 @@ export const ElementVisualStyleSchema = z.object({
 
   // Surface & Box
   backgroundColor: z.string().max(120).optional(),
+  backgroundImage: z.string().max(500).optional(),
+  backgroundSize: z.enum(["cover", "contain", "auto"]).optional(),
+  backgroundPosition: z.enum(["center", "top", "bottom"]).optional(),
+  backgroundOverlay: z.string().max(80).optional(),
   borderColor: z.string().max(60).optional(),
   borderWidth: z.number().min(0).max(16).optional(),
   borderRadius: z.number().min(0).max(9999).optional(),
@@ -51,6 +55,21 @@ const SHADOW_MAP: Record<string, string> = {
   md: "0 6px 20px rgba(15, 23, 42, 0.12)",
   lg: "0 16px 36px rgba(15, 23, 42, 0.18)",
 };
+
+function sanitizeBgImageUrl(value?: string): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (/["'()\\;<>{}\s]/.test(trimmed)) return null;
+  if (
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://")
+  ) {
+    return trimmed;
+  }
+  return null;
+}
 
 function sanitizeColor(value?: string): string | null {
   if (!value) return null;
@@ -100,6 +119,18 @@ function styleToCssDecls(style?: ElementVisualStyle): string[] {
     } else {
       decls.push(`background-color: ${bg};`);
     }
+  }
+  const bgImg = sanitizeBgImageUrl(style.backgroundImage);
+  if (bgImg) {
+    const overlay = sanitizeColor(style.backgroundOverlay);
+    decls.push(
+      `background-image: ${overlay ? `linear-gradient(${overlay}, ${overlay}), ` : ""}url("${bgImg}");`
+    );
+    decls.push(`background-size: ${style.backgroundSize ?? "cover"};`);
+    decls.push(
+      `background-position: ${style.backgroundPosition ?? "center"};`
+    );
+    decls.push(`background-repeat: no-repeat;`);
   }
   const bc = sanitizeColor(style.borderColor);
   if (bc || typeof style.borderWidth === "number") {
@@ -166,6 +197,16 @@ export function getElementStyleObject(
   if (bg) {
     if (bg.startsWith("linear-gradient")) out.backgroundImage = bg;
     else out.backgroundColor = bg;
+  }
+  const bgImg = sanitizeBgImageUrl(base.backgroundImage);
+  if (bgImg) {
+    const overlay = sanitizeColor(base.backgroundOverlay);
+    out.backgroundImage = overlay
+      ? `linear-gradient(${overlay}, ${overlay}), url("${bgImg}")`
+      : `url("${bgImg}")`;
+    out.backgroundSize = base.backgroundSize ?? "cover";
+    out.backgroundPosition = base.backgroundPosition ?? "center";
+    out.backgroundRepeat = "no-repeat";
   }
 
   const bc = sanitizeColor(base.borderColor);

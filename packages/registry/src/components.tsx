@@ -514,9 +514,9 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
         <section
           id={id}
           style={getElementStyleObject(visualStyle)}
-          className={`px-6 ${py} ${bg}`}
+          className={`relative overflow-hidden px-6 ${py} ${bg}`}
         >
-          <div className={`mx-auto ${mw}`}>
+          <div className={`relative mx-auto ${mw}`}>
             <Content
               className="space-y-4"
               minEmptyHeight={puck.isEditing ? 80 : 0}
@@ -637,11 +637,11 @@ export const flexBoxComponent = defineRegistryComponent<FlexBoxProps>({
           style={{
             ...getElementStyleObject(visualStyle),
           }}
-          className="mx-auto max-w-6xl px-6 py-4"
+          className="relative mx-auto max-w-6xl overflow-hidden px-6 py-4"
         >
           <Items
             style={{ gap: `${gap ?? 16}px` }}
-            className={`flex ${dirCls} ${wrapCls} ${justifyCls} ${alignCls}`}
+            className={`relative z-10 flex ${dirCls} ${wrapCls} ${justifyCls} ${alignCls}`}
             collisionAxis={direction === "row" ? "x" : "y"}
             minEmptyHeight={puck.isEditing ? 64 : 0}
           />
@@ -1002,7 +1002,8 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
   type: "ImageBlock",
   label: "Image (Hình ảnh)",
   category: "basic",
-  aiDescription: "Responsive image block with optional caption and border radius.",
+  aiDescription:
+    "Responsive image block supporting normal flow, overlay front layer, behind layer, or full background mode.",
   exportKind: "static",
   propsSchema: ImageBlockPropsSchema,
   puckConfig: {
@@ -1010,6 +1011,39 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
     fields: {
       src: { type: "text", label: "Đường dẫn ảnh (URL)" },
       alt: { type: "text", label: "Mô tả ảnh (Alt)" },
+      layerMode: {
+        type: "select",
+        label: "Chế độ lớp (Layer)",
+        options: [
+          { label: "Khối trong dòng (Mặc định)", value: "flow" },
+          { label: "Nổi lên trên layer khác", value: "front" },
+          { label: "Nằm dưới layer khác", value: "behind" },
+          { label: "Làm ảnh nền phủ kín khối cha", value: "background" },
+        ],
+      },
+      anchor: {
+        type: "select",
+        label: "Vị trí căn (khi nổi/làm lớp)",
+        options: [
+          { label: "Giữa", value: "center" },
+          { label: "Góc trên trái", value: "top-left" },
+          { label: "Góc trên phải", value: "top-right" },
+          { label: "Góc dưới trái", value: "bottom-left" },
+          { label: "Góc dưới phải", value: "bottom-right" },
+        ],
+      },
+      widthPercent: {
+        type: "number",
+        label: "Độ rộng ảnh (%)",
+        min: 10,
+        max: 100,
+      },
+      opacity: {
+        type: "number",
+        label: "Độ rõ nét / Opacity (%)",
+        min: 10,
+        max: 100,
+      },
       rounded: {
         type: "select",
         label: "Bo góc nhanh",
@@ -1028,22 +1062,92 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
       src: "/images/builder-illustration.png",
       alt: "Hình minh họa website",
       rounded: "xl",
+      layerMode: "flow",
+      anchor: "center",
+      widthPercent: 100,
+      opacity: 100,
       caption: "",
     },
-    render: ({ id, src, alt, rounded, caption, visualStyle }) => {
+    render: ({
+      id,
+      src,
+      alt,
+      rounded,
+      layerMode,
+      anchor,
+      widthPercent,
+      opacity,
+      caption,
+      visualStyle,
+      puck,
+    }) => {
       const rCls =
         rounded === "none"
           ? "rounded-none"
           : rounded === "md"
             ? "rounded-lg"
             : "rounded-2xl";
+      const safeOpacity =
+        typeof opacity === "number"
+          ? Math.max(0.1, Math.min(1, opacity / 100))
+          : 1;
+      const safeWidth =
+        typeof widthPercent === "number"
+          ? Math.max(10, Math.min(100, widthPercent))
+          : 100;
+
+      if (layerMode === "background") {
+        return (
+          <figure
+            id={id}
+            data-image-layer="background"
+            style={{ opacity: safeOpacity }}
+            className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-hidden"
+          >
+            <img
+              src={src}
+              alt={alt || "Background image"}
+              style={getElementStyleObject(visualStyle)}
+              className={`h-full w-full object-cover ${rCls}`}
+            />
+            {puck.isEditing && (
+              <span className="pointer-events-auto absolute top-2 right-2 rounded bg-slate-900/75 px-2 py-0.5 text-[10px] font-semibold text-white">
+                Ảnh nền Layer
+              </span>
+            )}
+          </figure>
+        );
+      }
+
+      const layerCls =
+        layerMode === "front"
+          ? "relative z-30 -my-8 drop-shadow-2xl"
+          : layerMode === "behind"
+            ? "relative z-0 -mb-14"
+            : "relative z-10 py-4";
+
+      const anchorJustifyCls =
+        anchor === "top-left" || anchor === "bottom-left"
+          ? "mr-auto ml-0"
+          : anchor === "top-right" || anchor === "bottom-right"
+            ? "ml-auto mr-0"
+            : "mx-auto";
+
       return (
-        <figure id={id} className="mx-auto max-w-4xl px-6 py-4">
+        <figure
+          id={id}
+          data-image-layer={layerMode ?? "flow"}
+          className={`mx-auto max-w-4xl px-6 ${layerCls}`}
+        >
           <img
             src={src}
             alt={alt || "Image"}
-            style={getElementStyleObject(visualStyle)}
-            className={`max-h-[460px] w-full object-cover shadow-sm ${rCls}`}
+            style={{
+              width: `${safeWidth}%`,
+              opacity: safeOpacity,
+              ...getElementStyleObject(visualStyle),
+            }}
+            className={`max-h-[460px] object-cover shadow-sm ${anchorJustifyCls} ${rCls}`}
           />
           {caption && (
             <figcaption className="mt-2 text-center text-xs text-slate-500">

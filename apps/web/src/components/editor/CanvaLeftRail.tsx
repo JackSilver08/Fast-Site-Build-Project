@@ -440,6 +440,8 @@ interface UploadedAsset {
   id: string;
   mimeType: string;
   sizeBytes: number;
+  originalSizeBytes?: number;
+  convertedToWebp?: boolean;
   url: string;
 }
 
@@ -447,6 +449,7 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
   const [assetsList, setAssetsList] = useState<UploadedAsset[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadNote, setUploadNote] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -475,6 +478,7 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
 
   const handleUpload = async (file: File) => {
     setErrorMsg(null);
+    setUploadNote(null);
     setIsUploading(true);
     try {
       const form = new FormData();
@@ -491,7 +495,20 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
         setErrorMsg(json.error ?? "Tải ảnh thất bại");
         return;
       }
-      setAssetsList((prev) => [json.asset!, ...prev]);
+      const uploaded = json.asset;
+      setAssetsList((prev) => [uploaded, ...prev]);
+      if (uploaded.originalSizeBytes && uploaded.originalSizeBytes > uploaded.sizeBytes) {
+        const origKb = Math.max(1, Math.round(uploaded.originalSizeBytes / 1024));
+        const nextKb = Math.max(1, Math.round(uploaded.sizeBytes / 1024));
+        const savedPct = Math.round(
+          ((uploaded.originalSizeBytes - uploaded.sizeBytes) / uploaded.originalSizeBytes) * 100
+        );
+        setUploadNote(`Đã tối ưu sang WebP: ${origKb}KB → ${nextKb}KB (-${savedPct}%)`);
+      } else {
+        setUploadNote(
+          `Đã chuyển sang WebP (${Math.max(1, Math.round(uploaded.sizeBytes / 1024))}KB)`
+        );
+      }
     } catch {
       setErrorMsg("Lỗi kết nối khi tải ảnh lên");
     } finally {
@@ -503,7 +520,43 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
   const canAttachToSelected =
     selectedItem && selectedItem.type === "ImageBlock" && appState.ui.itemSelector;
 
-  const handleUseAsset = (asset: UploadedAsset) => {
+  const canSetBlockBackground =
+    selectedItem && selectedItem.type !== "ImageBlock" && appState.ui.itemSelector;
+
+  const handleUseAsset = (
+    asset: UploadedAsset,
+    mode: "insert-flow" | "insert-front" | "set-background" = "insert-flow"
+  ) => {
+    if (mode === "set-background" && selectedItem && appState.ui.itemSelector) {
+      const targetZone = appState.ui.itemSelector.zone ?? "root:default-zone";
+      const currProps = (selectedItem.props ?? {}) as Record<string, unknown>;
+      const currVisual = (currProps.visualStyle ?? {}) as Record<string, unknown>;
+      dispatch({
+        type: "replace",
+        destinationIndex: appState.ui.itemSelector.index,
+        destinationZone: targetZone,
+        data: {
+          ...selectedItem,
+          props: {
+            ...currProps,
+            id: String(currProps.id ?? selectedItem.props.id),
+            visualStyle: {
+              ...currVisual,
+              backgroundImage: asset.url,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundOverlay:
+                typeof currVisual.backgroundOverlay === "string"
+                  ? currVisual.backgroundOverlay
+                  : "rgba(15, 23, 42, 0.45)",
+            },
+          },
+        },
+        ui: { itemSelector: appState.ui.itemSelector },
+      });
+      return;
+    }
+
     if (canAttachToSelected && selectedItem && appState.ui.itemSelector) {
       const targetZone = appState.ui.itemSelector.zone ?? "root:default-zone";
       dispatch({
@@ -525,6 +578,8 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
     insertOnCanvas("ImageBlock", {
       src: asset.url,
       alt: "Hình ảnh dự án",
+      layerMode: mode === "insert-front" ? "front" : "flow",
+      widthPercent: mode === "insert-front" ? 55 : 100,
     });
   };
 
@@ -532,19 +587,21 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
     <div className="space-y-3 p-3 text-xs">
       <div>
         <h4 className="font-bold uppercase tracking-wider text-slate-700">
-          Kho ảnh & Tải lên (MinIO)
+          Kho ảnh WebP & Tải lên
         </h4>
         <p className="mt-0.5 text-[11px] text-slate-500">
           {canAttachToSelected
             ? "Nhấn vào ảnh để thay trực tiếp vào ImageBlock đang chọn."
-            : "Tải ảnh lên và nhấn 1 lần để chèn ImageBlock vào trang."}
+            : canSetBlockBackground
+              ? `Đang chọn "${selectedItem.type}": có thể đặt ảnh làm nền hoặc chèn lớp nổi.`
+              : "Mọi định dạng (PNG, JPG, GIF, SVG, HEIC...) tự chuyển thành WebP nhẹ."}
         </p>
       </div>
 
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
+        accept="image/*"
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) void handleUpload(f);
@@ -561,15 +618,21 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
         {isUploading ? (
           <>
             <Loader2 className="h-4 w-4 animate-spin" />
-            Đang tải lên...
+            Đang nén sang WebP...
           </>
         ) : (
           <>
             <Upload className="h-4 w-4" />
-            Tải ảnh từ máy tính (≤ 5MB)
+            Tải ảnh bất kỳ → WebP (≤ 15MB)
           </>
         )}
       </button>
+
+      {uploadNote && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[11px] font-medium text-emerald-700">
+          {uploadNote}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-[11px] text-red-700">
@@ -592,30 +655,79 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
               key={asset.id}
               className="group relative overflow-hidden rounded-xl border border-slate-200 bg-white"
             >
-              <button
-                type="button"
-                onClick={() => handleUseAsset(asset)}
-                className="block w-full text-left"
-                title={
-                  canAttachToSelected
-                    ? "Gắn vào ImageBlock đang chọn"
-                    : "Chèn ảnh vào canvas"
-                }
-              >
-                <img
-                  src={asset.url}
-                  alt="Asset thumbnail"
-                  className="h-24 w-full object-cover transition group-hover:scale-105"
-                />
-              </button>
-              <div className="flex items-center justify-between border-t border-slate-100 px-2 py-1 text-[10px] text-slate-500">
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={() => handleUseAsset(asset)}
-                  className="font-semibold text-blue-600 hover:underline"
+                  onClick={() =>
+                    handleUseAsset(
+                      asset,
+                      canSetBlockBackground ? "set-background" : "insert-flow"
+                    )
+                  }
+                  className="block w-full text-left"
+                  title={
+                    canAttachToSelected
+                      ? "Thay ảnh trong khối đang chọn"
+                      : canSetBlockBackground
+                        ? "Đặt làm nền khối đang chọn"
+                        : "Chèn ảnh vào canvas"
+                  }
                 >
-                  {canAttachToSelected ? "Thay ảnh" : "+ Chèn"}
+                  <img
+                    src={asset.url}
+                    alt="Asset thumbnail"
+                    className="h-24 w-full object-cover transition group-hover:scale-105"
+                  />
                 </button>
+                <span className="pointer-events-none absolute top-1 left-1 rounded bg-slate-900/75 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white">
+                  {asset.mimeType.includes("webp") ? "WEBP" : "IMG"} •{" "}
+                  {Math.max(1, Math.round(asset.sizeBytes / 1024))}KB
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-1 border-t border-slate-100 px-2 py-1 text-[10px] text-slate-500">
+                {canSetBlockBackground ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleUseAsset(asset, "set-background")}
+                      className="font-semibold text-emerald-700 hover:underline"
+                    >
+                      Làm nền
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUseAsset(asset, "insert-flow")}
+                      className="font-semibold text-blue-600 hover:underline"
+                    >
+                      + Khối
+                    </button>
+                  </>
+                ) : canAttachToSelected ? (
+                  <button
+                    type="button"
+                    onClick={() => handleUseAsset(asset, "insert-flow")}
+                    className="font-semibold text-blue-600 hover:underline"
+                  >
+                    Thay ảnh
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleUseAsset(asset, "insert-flow")}
+                      className="font-semibold text-blue-600 hover:underline"
+                    >
+                      + Chèn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleUseAsset(asset, "insert-front")}
+                      className="font-semibold text-indigo-600 hover:underline"
+                    >
+                      Nổi
+                    </button>
+                  </>
+                )}
                 <button
                   type="button"
                   title="Sao chép URL ảnh"

@@ -251,6 +251,7 @@ export function BuilderWorkspace({
 
   const [codeBundle, setCodeBundle] = useState<CodePreviewBundle | null>(null);
   const [isLoadingCode, setIsLoadingCode] = useState(false);
+  const [codeError, setCodeError] = useState<string | null>(null);
   const [selectedCodeTab, setSelectedCodeTab] = useState<string>("index.html");
   const [copiedTab, setCopiedTab] = useState(false);
 
@@ -595,6 +596,7 @@ export function BuilderWorkspace({
   async function openCodeView() {
     setViewMode("code");
     setIsLoadingCode(true);
+    setCodeError(null);
     try {
       const res = await fetch(`/api/v1/projects/${projectId}/code-preview`, {
         method: "POST",
@@ -605,12 +607,32 @@ export function BuilderWorkspace({
           activeTheme: theme,
         }),
       });
-      if (res.ok) {
-        const bundle = (await res.json()) as CodePreviewBundle;
-        setCodeBundle(bundle);
-        const defaultFile = bundle.htmlFiles[0]?.filePath ?? "index.html";
-        setSelectedCodeTab(defaultFile);
+      if (!res.ok) {
+        let message = `Lỗi biên dịch (HTTP ${res.status})`;
+        try {
+          const errJson = (await res.json()) as { error?: string };
+          if (errJson.error) message = errJson.error;
+        } catch {
+          // ignore non-JSON body
+        }
+        setCodeError(message);
+        return;
       }
+      const bundle = (await res.json()) as CodePreviewBundle;
+      setCodeBundle(bundle);
+      const defaultFile = bundle.htmlFiles[0]?.filePath ?? "index.html";
+      setSelectedCodeTab((prev) => {
+        if (prev === "css/style.css" || prev === "js/main.js") return prev;
+        return bundle.htmlFiles.some((f) => f.filePath === prev)
+          ? prev
+          : defaultFile;
+      });
+    } catch (err) {
+      setCodeError(
+        err instanceof Error
+          ? err.message
+          : "Không thể kết nối tới máy chủ biên dịch mã nguồn"
+      );
     } finally {
       setIsLoadingCode(false);
     }
@@ -1115,33 +1137,60 @@ export function BuilderWorkspace({
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    void navigator.clipboard.writeText(activeCodeText);
-                    setCopiedTab(true);
-                    setTimeout(() => setCopiedTab(false), 1800);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-                >
-                  {copiedTab ? (
-                    <>
-                      <Check className="h-3.5 w-3.5 text-emerald-400" />
-                      Đã chép
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="h-3.5 w-3.5" />
-                      Sao chép
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isLoadingCode}
+                    onClick={() => void openCodeView()}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isLoadingCode ? "animate-spin" : ""}`} />
+                    Biên dịch lại
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(activeCodeText);
+                      setCopiedTab(true);
+                      setTimeout(() => setCopiedTab(false), 1800);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  >
+                    {copiedTab ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        Đã chép
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Sao chép
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
                 {isLoadingCode ? (
                   <div className="text-slate-400">
                     Đang biên dịch mã nguồn HTML / CSS / JavaScript...
+                  </div>
+                ) : codeError ? (
+                  <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-red-200">
+                    <div className="font-semibold">
+                      Không thể biên dịch mã nguồn:
+                    </div>
+                    <pre className="whitespace-pre-wrap break-words text-[11px] text-red-300">
+                      {codeError}
+                    </pre>
+                    <button
+                      type="button"
+                      onClick={() => void openCodeView()}
+                      className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
+                    >
+                      Thử biên dịch lại
+                    </button>
                   </div>
                 ) : (
                   <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900 p-4">

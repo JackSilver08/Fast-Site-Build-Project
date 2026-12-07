@@ -20,12 +20,36 @@ import {
 
 const require = createRequire(import.meta.url);
 
+function resolveTailwindPackageDir(): string | null {
+  const candidates = [
+    path.resolve(process.cwd(), "node_modules/tailwindcss"),
+    path.resolve(process.cwd(), "apps/web/node_modules/tailwindcss"),
+  ];
+  for (const dir of candidates) {
+    const indexCss = path.join(dir, "index.css");
+    if (fs.existsSync(indexCss)) {
+      return fs.realpathSync(dir);
+    }
+  }
+  try {
+    const resolved = require.resolve("tailwindcss/package.json");
+    if (!resolved.includes("[external") && fs.existsSync(resolved)) {
+      return fs.realpathSync(path.dirname(resolved));
+    }
+  } catch {
+    // ignore virtualized resolution
+  }
+  return null;
+}
+
 async function compileTailwindFromPackage(
   _css: string,
   _options: { base: string; onDependency: (p: string) => void }
 ): Promise<{ build: (candidates: string[]) => string }> {
-  const twPkgPath = require.resolve("tailwindcss/package.json");
-  const twDir = path.dirname(twPkgPath);
+  const twDir = resolveTailwindPackageDir();
+  if (!twDir) {
+    return { build: () => "" };
+  }
   const tw = await import("tailwindcss");
 
   return tw.compile('@import "tailwindcss";', {

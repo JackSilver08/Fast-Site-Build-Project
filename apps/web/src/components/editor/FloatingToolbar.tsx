@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { registerOverlayPortal, usePuck } from "@puckeditor/core";
+import { registerOverlayPortal, usePuck, type ComponentData } from "@puckeditor/core";
 import {
   AlignCenter,
   AlignLeft,
@@ -10,6 +10,7 @@ import {
   ArrowUp,
   Columns2,
   Copy,
+  Image as ImageIcon,
   Minus,
   Plus,
   Rows3,
@@ -128,13 +129,13 @@ function FloatingToolbarInner({
   const currentAlign =
     typeof visualStyle.textAlign === "string" ? visualStyle.textAlign : "left";
 
-  const totalInZone = (() => {
-    if (!selector) return 0;
+  const zoneItemsList: ComponentData[] = (() => {
+    if (!selector) return [];
     if (selector.zone === "root:default-zone") {
-      return appState.data.content.length;
+      return appState.data.content;
     }
     const legacyZone = appState.data.zones?.[selector.zone];
-    if (Array.isArray(legacyZone)) return legacyZone.length;
+    if (Array.isArray(legacyZone)) return legacyZone;
     const colonIdx = selector.zone.indexOf(":");
     if (colonIdx !== -1) {
       const parentId = selector.zone.slice(0, colonIdx);
@@ -143,10 +144,26 @@ function FloatingToolbarInner({
       const slotItems = (parentItem?.props as Record<string, unknown> | undefined)?.[
         slotName
       ];
-      if (Array.isArray(slotItems)) return slotItems.length;
+      if (Array.isArray(slotItems)) return slotItems as ComponentData[];
     }
-    return 0;
+    return [];
   })();
+  const totalInZone = zoneItemsList.length;
+
+  const neighborCandidate =
+    selector && componentType === "ImageBlock"
+      ? (() => {
+          const next = zoneItemsList[selector.index + 1];
+          if (next && next.type !== "ImageBlock") {
+            return { item: next, index: selector.index + 1 };
+          }
+          const prev = zoneItemsList[selector.index - 1];
+          if (prev && prev.type !== "ImageBlock") {
+            return { item: prev, index: selector.index - 1 };
+          }
+          return null;
+        })()
+      : null;
 
   const stopEvent = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -178,6 +195,39 @@ function FloatingToolbarInner({
   const handleToggleFlexDirection = () => {
     const curr = props.direction === "column" ? "column" : "row";
     updateProps({ direction: curr === "row" ? "column" : "row" });
+  };
+
+  const handleApplyImageAsNeighborBg = () => {
+    if (!selector || !neighborCandidate || typeof props.src !== "string") return;
+    const targetProps = (neighborCandidate.item.props ?? {}) as Record<string, unknown>;
+    const targetVisual = (targetProps.visualStyle ?? {}) as Record<string, unknown>;
+    dispatch({
+      type: "replace",
+      destinationIndex: neighborCandidate.index,
+      destinationZone: selector.zone,
+      data: {
+        ...neighborCandidate.item,
+        props: {
+          ...targetProps,
+          id: String(targetProps.id ?? neighborCandidate.item.props.id),
+          visualStyle: {
+            ...targetVisual,
+            backgroundImage: props.src,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            backgroundOverlay:
+              typeof targetVisual.backgroundOverlay === "string"
+                ? targetVisual.backgroundOverlay
+                : "rgba(15, 23, 42, 0.45)",
+          },
+        },
+      },
+    });
+    dispatch({
+      type: "remove",
+      index: selector.index,
+      zone: selector.zone,
+    });
   };
 
   return (
@@ -287,6 +337,59 @@ function FloatingToolbarInner({
           className="sr-only"
         />
       </label>
+
+      {typeof visualStyle.backgroundImage === "string" &&
+        visualStyle.backgroundImage.length > 0 && (
+          <button
+            type="button"
+            title="Xóa ảnh nền của khối này"
+            onClick={() =>
+              updateVisual({
+                backgroundImage: undefined,
+                backgroundOverlay: undefined,
+              })
+            }
+            className="rounded-lg border border-rose-500/40 bg-rose-950/60 px-1.5 py-0.5 text-[10px] text-rose-200 hover:bg-rose-900"
+          >
+            Xóa nền
+          </button>
+        )}
+
+      {componentType === "ImageBlock" && (
+        <div className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5">
+          {[
+            { value: "flow", label: "Dòng" },
+            { value: "front", label: "Nổi" },
+            { value: "behind", label: "Dưới" },
+            { value: "background", label: "Nền" },
+          ].map((m) => (
+            <button
+              key={m.value}
+              type="button"
+              onClick={() => updateProps({ layerMode: m.value })}
+              className={`rounded px-1.5 py-0.5 text-[10px] ${
+                (props.layerMode ?? "flow") === m.value
+                  ? "bg-blue-600 text-white"
+                  : "text-slate-300 hover:text-white"
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {neighborCandidate && typeof props.src === "string" && (
+        <button
+          type="button"
+          onClick={handleApplyImageAsNeighborBg}
+          title="Chuyển ảnh này thành ảnh nền cho khối kế cận và bỏ lớp ảnh thừa"
+          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500"
+        >
+          <ImageIcon className="h-3 w-3" />
+          Làm nền khối kế
+        </button>
+      )}
 
       {componentType === "HeaderNavbar" && (
         <button

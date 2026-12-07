@@ -1,19 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
+import sharp from "sharp";
 import { and, assets, db, desc, eq, projects } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
 import { s3Bucket, s3Client } from "@/lib/s3";
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-const ALLOWED_IMAGE_MIME: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/webp": "webp",
-  "image/gif": "gif",
-  "image/svg+xml": "svg",
-};
+const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const ALLOWED_EXT_RE = /\.(png|jpe?g|webp|gif|bmp|tiff?|avif|heic|heif|ico|svg)$/i;
 
 export async function GET(
   _req: Request,
@@ -87,12 +81,15 @@ export async function POST(
       );
     }
 
-    const ext = ALLOWED_IMAGE_MIME[file.type];
-    if (!ext) {
+    const isSupportedImage =
+      (file.type && file.type.startsWith("image/")) ||
+      ALLOWED_EXT_RE.test(file.name || "");
+
+    if (!isSupportedImage) {
       return NextResponse.json(
         {
           error:
-            "Định dạng ảnh chưa hỗ trợ. Chỉ chấp nhận PNG, JPG, WebP, GIF, SVG.",
+            "Định dạng không phải tệp ảnh hợp lệ (hỗ trợ PNG, JPG, GIF, BMP, TIFF, AVIF, HEIC, SVG, WebP...).",
         },
         { status: 400 }
       );
@@ -100,24 +97,49 @@ export async function POST(
 
     if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
       return NextResponse.json(
-        { error: "Dung lượng ảnh vượt quá giới hạn 5 MB" },
+        { error: "Dung lượng ảnh gốc vượt quá giới hạn 15 MB" },
         { status: 400 }
       );
     }
 
     const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const checksum = createHash("sha256").update(buffer).digest("hex");
+    const rawBuffer = Buffer.from(arrayBuffer);
+
+    let webpBuffer: Buffer;
+    try {
+      const isAnimated = file.type === "image/gif" || file.type === "image/webp";
+      let pipeline = sharp(rawBuffer, { animated: isAnimated });
+      if (!isAnimated) {
+        pipeline = pipeline.rotate();
+      }
+      webpBuffer = await pipeline
+        .resize({
+          width: 1920,
+          height: 1920,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 82, effort: 4 })
+        .toBuffer();
+    } catch (convErr) {
+      console.error("WebP conversion error:", convErr);
+      return NextResponse.json(
+        { error: "Không thể giải mã hoặc chuyển đổi tệp ảnh này sang WebP." },
+        { status: 400 }
+      );
+    }
+
+    const checksum = createHash("sha256").update(webpBuffer).digest("hex");
     const assetId = randomUUID();
-    const storageKey = `projects/${projectId}/assets/${assetId}.${ext}`;
+    const storageKey = `projects/${projectId}/assets/${assetId}.webp`;
     const publicUrl = `/api/v1/assets/${assetId}`;
 
     await s3Client.send(
       new PutObjectCommand({
         Bucket: s3Bucket,
         Key: storageKey,
-        Body: buffer,
-        ContentType: file.type,
+        Body: webpBuffer,
+        ContentType: "image/webp",
       })
     );
 
@@ -127,8 +149,8 @@ export async function POST(
         id: assetId,
         projectId,
         storageKey,
-        mimeType: file.type,
-        sizeBytes: buffer.length,
+        mimeType: "image/webp",
+        sizeBytes: webpBuffer.length,
         checksum,
         originalUrl: publicUrl,
       })
@@ -140,6 +162,8 @@ export async function POST(
           id: created!.id,
           mimeType: created!.mimeType,
           sizeBytes: created!.sizeBytes,
+          originalSizeBytes: rawBuffer.length,
+          convertedToWebp: true,
           url: publicUrl,
           createdAt: created!.createdAt,
         },

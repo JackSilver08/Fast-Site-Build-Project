@@ -36,6 +36,78 @@ export function createSpacingBoxField(
             onChange={(next) => patch({ textColor: next })}
           />
 
+          <div className="space-y-2 border-t border-slate-200 pt-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold text-slate-700">
+                Ảnh nền khối (Background Image)
+              </span>
+              {style.backgroundImage && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    patch({
+                      backgroundImage: undefined,
+                      backgroundOverlay: undefined,
+                    })
+                  }
+                  className="text-[11px] font-medium text-rose-600 hover:underline"
+                >
+                  Xóa ảnh nền
+                </button>
+              )}
+            </div>
+            <input
+              type="text"
+              value={style.backgroundImage ?? ""}
+              onChange={(e) =>
+                patch({ backgroundImage: e.target.value.trim() || undefined })
+              }
+              placeholder="URL ảnh (hoặc chọn ở tab Ảnh bên trái)..."
+              className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800"
+            />
+            {style.backgroundImage && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="mb-0.5 block text-[10px] text-slate-500">
+                    Cách phủ ảnh
+                  </label>
+                  <select
+                    value={style.backgroundSize ?? "cover"}
+                    onChange={(e) =>
+                      patch({
+                        backgroundSize: e.target.value as ElementVisualStyle["backgroundSize"],
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                  >
+                    <option value="cover">Phủ kín (Cover)</option>
+                    <option value="contain">Hiển thị hết (Contain)</option>
+                    <option value="auto">Kích thước gốc</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-0.5 block text-[10px] text-slate-500">
+                    Lớp phủ đọc chữ
+                  </label>
+                  <select
+                    value={style.backgroundOverlay ?? ""}
+                    onChange={(e) =>
+                      patch({
+                        backgroundOverlay: e.target.value || undefined,
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 bg-white px-1.5 py-1 text-[11px]"
+                  >
+                    <option value="">Không có lớp phủ</option>
+                    <option value="rgba(15, 23, 42, 0.35)">Tối nhẹ (35%)</option>
+                    <option value="rgba(15, 23, 42, 0.6)">Tối đậm (60%)</option>
+                    <option value="rgba(255, 255, 255, 0.55)">Sáng mờ (55%)</option>
+                  </select>
+                </div>
+              </div>
+            )}
+          </div>
+
           {showPadding && (
             <div className="grid grid-cols-2 gap-2 border-t border-slate-200 pt-2">
               <div>

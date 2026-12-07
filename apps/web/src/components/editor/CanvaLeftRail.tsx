@@ -1,26 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  blocksPlugin,
-  outlinePlugin,
-  useGetPuck,
-  usePuck,
-  type Plugin,
-} from "@puckeditor/core";
+import { createUsePuck, useGetPuck, type Plugin } from "@puckeditor/core";
+import { ComponentLibraryPanel } from "./ComponentLibraryPanel";
+import { LayersPanel } from "./LayersPanel";
 import { GOOGLE_FONT_OPTIONS, type ThemeTokens } from "@builder/registry";
-import {
-  Check,
-  Copy,
-  ImagePlus,
-  Layers,
-  LayoutGrid,
-  Loader2,
-  Palette,
-  Plus,
-  Type,
-  Upload,
-} from "lucide-react";
+import { BsIcon } from "./bs-icons";
+
+const usePuckSelect = createUsePuck();
 
 interface TextPresetItem {
   id: string;
@@ -167,10 +154,10 @@ const BRAND_PALETTES: Array<{
 ];
 
 function useCanvasInserter() {
-  const { appState, dispatch } = usePuck();
   const getPuck = useGetPuck();
 
   return (componentType: string, overrideProps?: Record<string, unknown>) => {
+    const { appState, dispatch } = getPuck();
     const selectedId = appState.ui.itemSelector
       ? (() => {
           const sel = appState.ui.itemSelector;
@@ -254,7 +241,7 @@ function TextPresetsPanel() {
           >
             <div className="flex w-full items-center justify-between text-[10px] font-medium text-slate-400">
               <span>{preset.label}</span>
-              <Plus className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600" />
+              <BsIcon name="plus-lg" className="h-3.5 w-3.5 text-slate-400 group-hover:text-blue-600" />
             </div>
             <div className={preset.previewClass}>{preset.previewText}</div>
           </button>
@@ -455,7 +442,9 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const insertOnCanvas = useCanvasInserter();
-  const { appState, dispatch, selectedItem } = usePuck();
+  const getPuck = useGetPuck();
+  const selectedType = usePuckSelect((s) => s.selectedItem?.type ?? null);
+  const selectedSelector = usePuckSelect((s) => s.appState.ui.itemSelector ?? null);
 
   useEffect(() => {
     let cancelled = false;
@@ -518,22 +507,24 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
   };
 
   const canAttachToSelected =
-    selectedItem && selectedItem.type === "ImageBlock" && appState.ui.itemSelector;
+    selectedType === "ImageBlock" && Boolean(selectedSelector);
 
   const canSetBlockBackground =
-    selectedItem && selectedItem.type !== "ImageBlock" && appState.ui.itemSelector;
+    Boolean(selectedType) && selectedType !== "ImageBlock" && Boolean(selectedSelector);
 
   const handleUseAsset = (
     asset: UploadedAsset,
     mode: "insert-flow" | "insert-front" | "set-background" = "insert-flow"
   ) => {
-    if (mode === "set-background" && selectedItem && appState.ui.itemSelector) {
-      const targetZone = appState.ui.itemSelector.zone ?? "root:default-zone";
+    const { appState, dispatch, selectedItem } = getPuck();
+    const itemSelector = appState.ui.itemSelector;
+    if (mode === "set-background" && selectedItem && itemSelector) {
+      const targetZone = itemSelector.zone ?? "root:default-zone";
       const currProps = (selectedItem.props ?? {}) as Record<string, unknown>;
       const currVisual = (currProps.visualStyle ?? {}) as Record<string, unknown>;
       dispatch({
         type: "replace",
-        destinationIndex: appState.ui.itemSelector.index,
+        destinationIndex: itemSelector.index,
         destinationZone: targetZone,
         data: {
           ...selectedItem,
@@ -552,16 +543,16 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
             },
           },
         },
-        ui: { itemSelector: appState.ui.itemSelector },
+        ui: { itemSelector },
       });
       return;
     }
 
-    if (canAttachToSelected && selectedItem && appState.ui.itemSelector) {
-      const targetZone = appState.ui.itemSelector.zone ?? "root:default-zone";
+    if (canAttachToSelected && selectedItem && itemSelector) {
+      const targetZone = itemSelector.zone ?? "root:default-zone";
       dispatch({
         type: "replace",
-        destinationIndex: appState.ui.itemSelector.index,
+        destinationIndex: itemSelector.index,
         destinationZone: targetZone,
         data: {
           ...selectedItem,
@@ -570,7 +561,7 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
             src: asset.url,
           },
         },
-        ui: { itemSelector: appState.ui.itemSelector },
+        ui: { itemSelector },
       });
       return;
     }
@@ -593,7 +584,7 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
           {canAttachToSelected
             ? "Nhấn vào ảnh để thay trực tiếp vào ImageBlock đang chọn."
             : canSetBlockBackground
-              ? `Đang chọn "${selectedItem.type}": có thể đặt ảnh làm nền hoặc chèn lớp nổi.`
+              ? `Đang chọn "${selectedType}": có thể đặt ảnh làm nền hoặc chèn lớp nổi.`
               : "Mọi định dạng (PNG, JPG, GIF, SVG, HEIC...) tự chuyển thành WebP nhẹ."}
         </p>
       </div>
@@ -617,12 +608,12 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
       >
         {isUploading ? (
           <>
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <BsIcon name="arrow-clockwise" className="h-4 w-4 animate-spin" />
             Đang nén sang WebP...
           </>
         ) : (
           <>
-            <Upload className="h-4 w-4" />
+            <BsIcon name="upload" className="h-4 w-4" />
             Tải ảnh bất kỳ → WebP (≤ 15MB)
           </>
         )}
@@ -739,9 +730,9 @@ function MediaLibraryPanel({ projectId }: { projectId: string }) {
                   className="rounded p-0.5 hover:bg-slate-100"
                 >
                   {copiedId === asset.id ? (
-                    <Check className="h-3 w-3 text-emerald-600" />
+                    <BsIcon name="check" className="h-3 w-3 text-emerald-600" />
                   ) : (
-                    <Copy className="h-3 w-3" />
+                    <BsIcon name="copy" className="h-3 w-3" />
                   )}
                 </button>
               </div>
@@ -763,20 +754,22 @@ export function createCanvaPlugins({
   onChangeTheme: (next: ThemeTokens) => void;
 }): Plugin[] {
   return [
-    blocksPlugin({
+    {
+      name: "blocks",
       label: "Thành phần",
-      icon: <LayoutGrid className="h-4 w-4" />,
-    }),
+      icon: <BsIcon name="grid" className="h-4 w-4" />,
+      render: () => <ComponentLibraryPanel />,
+    },
     {
       name: "text-presets",
       label: "Văn bản",
-      icon: <Type className="h-4 w-4" />,
+      icon: <BsIcon name="type" className="h-4 w-4" />,
       render: () => <TextPresetsPanel />,
     },
     {
       name: "brand-theme",
       label: "Thương hiệu",
-      icon: <Palette className="h-4 w-4" />,
+      icon: <BsIcon name="palette" className="h-4 w-4" />,
       render: () => (
         <BrandThemePanel theme={theme} onChangeTheme={onChangeTheme} />
       ),
@@ -784,12 +777,14 @@ export function createCanvaPlugins({
     {
       name: "media-upload",
       label: "Ảnh",
-      icon: <ImagePlus className="h-4 w-4" />,
+      icon: <BsIcon name="image" className="h-4 w-4" />,
       render: () => <MediaLibraryPanel projectId={projectId} />,
     },
-    outlinePlugin({
+    {
+      name: "outline",
       label: "Lớp",
-      icon: <Layers className="h-4 w-4" />,
-    }),
+      icon: <BsIcon name="layers" className="h-4 w-4" />,
+      render: () => <LayersPanel />,
+    },
   ];
 }

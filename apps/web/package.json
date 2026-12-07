@@ -23,6 +23,7 @@
     "@builder/registry": "workspace:*",
     "@puckeditor/core": "^0.24.0",
     "ai": "^7.0.101",
+    "bootstrap-icons": "^1.13.2",
     "bullmq": "^6.7.12",
     "ioredis": "^5.6.0",
     "lucide-react": "^1.0.0",

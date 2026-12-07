@@ -59,6 +59,9 @@ importers:
       ai:
         specifier: ^7.0.101
         version: 7.1.0(zod@3.25.76)
+      bootstrap-icons:
+        specifier: ^1.13.2
+        version: 1.13.2
       bullmq:
         specifier: ^6.7.12
         version: 6.7.12(ioredis@5.11.1)
@@ -2642,6 +2645,9 @@ packages:
     resolution: {integrity: sha512-zZavzWoNo65+3gcv5AQetEgQ86Rbsge3QPe3wjQFjl1D4/mYzqreOR6DkE0SMMBqYr95w0mLi+69+V0SSeOStQ==}
     engines: {node: '>=6.0.0'}
     hasBin: true
+
+  bootstrap-icons@1.13.2:
+    resolution: {integrity: sha512-fAU1Ly3dH7hwRg+CB8EZ0Vl0fF80zgXHeUVJyfUOKzoURr+TbwISbCW5tKUoQLERaWYG2emTCybcPbD96hdD1A==}
 
   bowser@2.15.1:
     resolution: {integrity: sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ==}
@@ -6002,6 +6008,8 @@ snapshots:
   base64-js@1.5.1: {}
 
   baseline-browser-mapping@2.11.42: {}
+
+  bootstrap-icons@1.13.2: {}
 
   bowser@2.15.1: {}
 

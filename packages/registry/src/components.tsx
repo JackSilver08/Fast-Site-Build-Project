@@ -1,14 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type {
+  ComponentData,
   DefaultComponentProps,
   Fields,
+  Permissions,
   PuckComponent,
   Slot,
 } from "@puckeditor/core";
 import {
   AccordionPropsSchema,
+  BadgePropsSchema,
   ButtonPropsSchema,
   ColumnsPropsSchema,
   ContactFormPropsSchema,
@@ -18,17 +21,25 @@ import {
   FeaturesPropsSchema,
   FlexBoxPropsSchema,
   FooterPropsSchema,
+  FreeformFramePropsSchema,
+  GridLayoutPropsSchema,
+  GroupBlockPropsSchema,
   HeaderNavbarPropsSchema,
   HeadingPropsSchema,
   HeroPropsSchema,
+  IconBlockPropsSchema,
   ImageBlockPropsSchema,
   ModalDialogPropsSchema,
   NavLinkPropsSchema,
   PricingPropsSchema,
+  ShapeBlockPropsSchema,
   SpacerPropsSchema,
   TabsSectionPropsSchema,
+  TestimonialPropsSchema,
   TextBlockPropsSchema,
+  VideoBlockPropsSchema,
   type AccordionProps,
+  type BadgeProps,
   type ButtonProps,
   type ColumnsProps,
   type ContactFormProps,
@@ -37,17 +48,25 @@ import {
   type FeaturesProps,
   type FlexBoxProps,
   type FooterProps,
+  type FreeformFrameProps,
+  type GridLayoutProps,
+  type GroupBlockProps,
   type HeaderNavbarProps,
   type HeadingProps,
   type HeroProps,
+  type IconBlockProps,
   type ImageBlockProps,
   type ModalDialogProps,
   type NavLinkProps,
   type PricingProps,
+  type ShapeBlockProps,
   type SpacerProps,
   type TabsSectionProps,
+  type TestimonialProps,
   type TextBlockProps,
+  type VideoBlockProps,
 } from "./catalog";
+import { createArrangeField } from "./fields/arrange-field";
 import { createColorPickerField } from "./fields/color-field";
 import { createFormFieldsBuilder } from "./fields/form-builder-field";
 import { createSlotManagerField } from "./fields/slot-manager-field";
@@ -56,15 +75,118 @@ import { createTypographyField } from "./fields/typography-field";
 import { createFlowEditorField } from "./flow-field";
 import { handleElementClickFlow } from "./flow-runtime";
 import { describeFlowsBadge } from "./flow-schema";
+import { FreeformParentProvider, useFreeformParent } from "./frame-context";
 import { InlineText } from "./inline-edit";
-import { getElementStyleObject } from "./style-schema";
+import {
+  getBoxLayoutStyle,
+  getElementStyleObject,
+  resolveCornerRadiusCss,
+  type ElementFrame,
+  type ElementLayerMeta,
+  type ElementVisualStyle,
+} from "./style-schema";
 import type { RegistryComponentDefinition } from "./types";
 
 interface TypedPuckConfig<TProps extends DefaultComponentProps> {
   label?: string;
   fields?: Fields<TProps>;
   defaultProps?: TProps;
+  resolveData?: (
+    data: { props: TProps },
+    params: { parent: ComponentData | null; trigger?: string }
+  ) => { props: Partial<TProps> } | Promise<{ props: Partial<TProps> }>;
+  resolvePermissions?: (
+    data: { props: TProps },
+    params: { parent: ComponentData | null }
+  ) => Partial<Permissions> | Promise<Partial<Permissions>>;
   render: PuckComponent<TProps>;
+}
+
+const DEFAULT_FREEFORM_DIMENSIONS: Record<string, { w: number; h: number }> = {
+  ImageBlock: { w: 280, h: 200 },
+  Heading: { w: 340, h: 64 },
+  TextBlock: { w: 320, h: 96 },
+  Button: { w: 180, h: 48 },
+  NavLink: { w: 140, h: 42 },
+  Container: { w: 420, h: 220 },
+  FlexBox: { w: 360, h: 140 },
+  ShapeBlock: { w: 160, h: 160 },
+  IconBlock: { w: 72, h: 72 },
+  VideoBlock: { w: 360, h: 220 },
+  GroupBlock: { w: 320, h: 200 },
+};
+
+function defaultFreeformSize(type: string): { w: number; h: number } {
+  return DEFAULT_FREEFORM_DIMENSIONS[type] ?? { w: 280, h: 120 };
+}
+
+function makeCanvasLifecycle<TProps extends DefaultComponentProps>(_type: string) {
+  return {
+    resolvePermissions: (
+      data: { props: TProps },
+      params: { parent: ComponentData | null }
+    ): Partial<Permissions> => {
+      const layer = data.props.layer as ElementLayerMeta | undefined;
+      if (layer?.locked) {
+        return { drag: false, edit: false, duplicate: false, delete: false };
+      }
+      const parentType = params.parent?.type;
+      if (parentType === "FreeformFrame" || parentType === "GroupBlock") {
+        return { drag: false };
+      }
+      return {};
+    },
+  };
+}
+
+function normalizeFreeformSlotItems(
+  rawItems: unknown
+): { changed: boolean; normalized: ComponentData[] } {
+  const items = Array.isArray(rawItems) ? (rawItems as ComponentData[]) : [];
+  let changed = false;
+  const normalized = items.map((child, idx) => {
+    const cf = (child.props?.frame as ElementFrame | undefined) ?? {};
+    if (typeof cf.x === "number" && typeof cf.y === "number") {
+      return child;
+    }
+    changed = true;
+    const defaults = defaultFreeformSize(child.type);
+    return {
+      ...child,
+      props: {
+        ...child.props,
+        frame: {
+          ...cf,
+          x: 40 + (idx % 5) * 28,
+          y: 40 + (idx % 5) * 28,
+          w: cf.w ?? defaults.w,
+          h: cf.h ?? defaults.h,
+          rotate: cf.rotate ?? 0,
+        },
+      },
+    };
+  });
+  return { changed, normalized };
+}
+
+function buildBlockRootStyle(opts: {
+  visualStyle?: ElementVisualStyle;
+  frame?: ElementFrame;
+  layer?: ElementLayerMeta;
+  isFreeformChild?: boolean;
+  isEditing?: boolean;
+  extra?: CSSProperties;
+}): CSSProperties {
+  return {
+    ...getElementStyleObject(opts.visualStyle),
+    ...getBoxLayoutStyle({
+      frame: opts.frame,
+      layer: opts.layer,
+      isFreeformChild: opts.isFreeformChild,
+      isEditing: opts.isEditing,
+    }),
+    ...(opts.extra ?? {}),
+  };
 }
 
 function defineRegistryComponent<TProps extends DefaultComponentProps>(
@@ -72,7 +194,14 @@ function defineRegistryComponent<TProps extends DefaultComponentProps>(
     puckConfig: TypedPuckConfig<TProps>;
   }
 ): RegistryComponentDefinition<TProps> {
-  return def as unknown as RegistryComponentDefinition<TProps>;
+  const lifecycle = makeCanvasLifecycle<TProps>(def.type);
+  return {
+    ...def,
+    puckConfig: {
+      ...lifecycle,
+      ...def.puckConfig,
+    },
+  } as unknown as RegistryComponentDefinition<TProps>;
 }
 
 function FlowEditBadge({ label }: { label: string | null }) {
@@ -115,29 +244,49 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
         showRadius: true,
         showShadow: false,
       }),
+      frame: createArrangeField("Vị trí & Kích thước"),
       interactions: createFlowEditorField("Flow khi nhấn nút"),
     },
+    ...makeCanvasLifecycle<NavLinkProps>("NavLink"),
     defaultProps: {
       label: "Trang chủ",
       href: "/",
       variant: "link",
       interactions: [],
     },
-    render: ({ id, label, href, variant, visualStyle, interactions, puck }) => {
+    render: ({
+      id,
+      label,
+      href,
+      variant,
+      visualStyle,
+      frame,
+      layer,
+      interactions,
+      puck,
+    }) => {
+      const { isFreeformParent } = useFreeformParent();
       const flowBadge = puck.isEditing ? describeFlowsBadge(interactions) : null;
       const cls =
         variant === "pill"
-          ? "inline-flex items-center rounded-lg bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
+          ? "inline-flex items-center justify-center rounded-lg bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
           : variant === "outline"
-            ? "inline-flex items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-            : "inline-flex items-center px-2 py-1 text-sm font-medium transition hover:text-[#4f75ff]";
+            ? "inline-flex items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            : "inline-flex items-center justify-center px-2 py-1 text-sm font-medium transition hover:text-[#4f75ff]";
 
       return (
         <a
           id={id}
           href={href || "#"}
           data-flow-el="true"
-          style={getElementStyleObject(visualStyle)}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
           onClick={(e) => handleElementClickFlow(e, interactions, puck)}
           className={cls}
         >
@@ -273,12 +422,19 @@ export const headerNavbarComponent =
         sticky,
         themeTone,
         visualStyle,
+        frame,
+        layer,
         navItems: NavItems,
         puck,
       }) => {
         const [mobileOpen, setMobileOpen] = useState(false);
         const isDark = themeTone === "dark";
-        const customStyle = getElementStyleObject(visualStyle);
+        const customStyle = buildBlockRootStyle({
+          visualStyle,
+          frame,
+          layer,
+          isEditing: puck.isEditing,
+        });
         const containerLayoutCls =
           layout === "stacked"
             ? "flex-col items-center gap-3"
@@ -391,15 +547,21 @@ export const footerComponent = defineRegistryComponent<FooterProps>({
         allow: ["NavLink", "TextBlock"],
       },
     },
+    ...makeCanvasLifecycle<FooterProps>("Footer"),
     defaultProps: {
       brandName: "MyBrand",
       copyright: "© 2026 MyBrand. All rights reserved.",
       links: [] as unknown as Slot,
     },
-    render: ({ id, brandName, copyright, visualStyle, links: Links, puck }) => (
+    render: ({ id, brandName, copyright, visualStyle, frame, layer, links: Links, puck }) => (
       <footer
         id={id}
-        style={getElementStyleObject(visualStyle)}
+        style={buildBlockRootStyle({
+          visualStyle,
+          frame,
+          layer,
+          isEditing: puck.isEditing,
+        })}
         className="border-t border-slate-200 bg-slate-950 px-6 py-10 text-slate-300"
       >
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
@@ -475,11 +637,13 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
         ],
       },
       visualStyle: createSpacingBoxField("Tùy chỉnh màu nền, viền & padding"),
+      frame: createArrangeField("Vị trí & Kích thước"),
       content: {
         type: "slot",
         label: "Nội dung bên trong",
       },
     },
+    ...makeCanvasLifecycle<ContainerProps>("Container"),
     defaultProps: {
       maxWidth: "6xl",
       paddingY: "md",
@@ -492,9 +656,12 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
       paddingY,
       backgroundTone,
       visualStyle,
+      frame,
+      layer,
       content: Content,
       puck,
     }) => {
+      const { isFreeformParent } = useFreeformParent();
       const py =
         paddingY === "sm" ? "py-6" : paddingY === "lg" ? "py-16" : "py-10";
       const mw =
@@ -513,7 +680,13 @@ export const containerComponent = defineRegistryComponent<ContainerProps>({
       return (
         <section
           id={id}
-          style={getElementStyleObject(visualStyle)}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
           className={`relative overflow-hidden px-6 ${py} ${bg}`}
         >
           <div className={`relative mx-auto ${mw}`}>
@@ -588,11 +761,13 @@ export const flexBoxComponent = defineRegistryComponent<FlexBoxProps>({
       },
       gap: { type: "number", label: "Khoảng cách (px)", min: 0, max: 80 },
       visualStyle: createSpacingBoxField("Màu nền, viền & padding FlexBox"),
+      frame: createArrangeField("Vị trí & Kích thước"),
       items: {
         type: "slot",
         label: "Vùng thả phần tử con",
       },
     },
+    ...makeCanvasLifecycle<FlexBoxProps>("FlexBox"),
     defaultProps: {
       direction: "row",
       wrap: "wrap",
@@ -609,9 +784,12 @@ export const flexBoxComponent = defineRegistryComponent<FlexBoxProps>({
       align,
       gap,
       visualStyle,
+      frame,
+      layer,
       items: Items,
       puck,
     }) => {
+      const { isFreeformParent } = useFreeformParent();
       const dirCls = direction === "column" ? "flex-col" : "flex-row";
       const wrapCls = wrap === "wrap" ? "flex-wrap" : "flex-nowrap";
       const justifyCls =
@@ -634,9 +812,13 @@ export const flexBoxComponent = defineRegistryComponent<FlexBoxProps>({
       return (
         <div
           id={id}
-          style={{
-            ...getElementStyleObject(visualStyle),
-          }}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
           className="relative mx-auto max-w-6xl overflow-hidden px-6 py-4"
         >
           <Items
@@ -646,6 +828,186 @@ export const flexBoxComponent = defineRegistryComponent<FlexBoxProps>({
             minEmptyHeight={puck.isEditing ? 64 : 0}
           />
         </div>
+      );
+    },
+  },
+});
+
+export const freeformFrameComponent =
+  defineRegistryComponent<FreeformFrameProps>({
+    type: "FreeformFrame",
+    label: "Khung thiết kế tự do",
+    category: "layout",
+    aiDescription:
+      "Canva/Figma freeform section allowing absolute positioning, overlapping layers, rotation, and resize handles.",
+    exportKind: "static",
+    slotFields: ["items"],
+    propsSchema: FreeformFramePropsSchema,
+    puckConfig: {
+      label: "Khung thiết kế tự do",
+      fields: {
+        title: { type: "text", label: "Tên khung (gợi nhớ)" },
+        minHeight: {
+          type: "number",
+          label: "Chiều cao khung (px)",
+          min: 160,
+          max: 2000,
+        },
+        keepFreeformOnMobile: {
+          type: "radio",
+          label: "Trên điện thoại (Mobile)",
+          options: [
+            { label: "Tự xếp dọc dễ đọc", value: false },
+            { label: "Giữ bố cục tự do", value: true },
+          ],
+        },
+        visualStyle: createSpacingBoxField("Nền, viền & bo góc khung"),
+        frame: createArrangeField("Kích thước & Xoay"),
+        items: {
+          type: "slot",
+          label: "Các đối tượng tự do bên trong",
+        },
+      },
+      resolveData: (data) => {
+        const { changed, normalized } = normalizeFreeformSlotItems(data.props.items);
+        if (!changed) return { props: data.props };
+        return {
+          props: {
+            ...data.props,
+            items: normalized as unknown as Slot,
+          },
+        };
+      },
+      resolvePermissions: (data) => {
+        const layer = data.props.layer as ElementLayerMeta | undefined;
+        if (layer?.locked) {
+          return { drag: false, edit: false, duplicate: false, delete: false };
+        }
+        return {};
+      },
+      defaultProps: {
+        title: "Khung sáng tạo tự do",
+        minHeight: 460,
+        keepFreeformOnMobile: false,
+        items: [] as unknown as Slot,
+      },
+      render: ({
+        id,
+        title,
+        minHeight,
+        keepFreeformOnMobile,
+        visualStyle,
+        frame,
+        layer,
+        items: Items,
+        puck,
+      }) => {
+        const boxHeight = minHeight ?? 460;
+        const mobileCls = keepFreeformOnMobile
+          ? ""
+          : "max-md:[&_.canva-freeform-slot]:min-h-0! max-md:[&_.canva-freeform-slot>*]:static! max-md:[&_.canva-freeform-slot>*]:w-full! max-md:[&_.canva-freeform-slot>*]:h-auto! max-md:[&_.canva-freeform-slot>*]:mb-3!";
+
+        return (
+          <FreeformParentProvider value={{ isFreeformParent: true, frameId: id }}>
+            <section
+              id={id}
+              data-freeform-frame={id}
+              data-keep-freeform-mobile={keepFreeformOnMobile ? "true" : "false"}
+              style={buildBlockRootStyle({
+                visualStyle,
+                frame,
+                layer,
+                isEditing: puck.isEditing,
+                extra: {
+                  minHeight: `${boxHeight}px`,
+                },
+              })}
+              className={`relative mx-auto w-full max-w-6xl overflow-hidden bg-white ${
+                puck.isEditing
+                  ? "border border-dashed border-indigo-300/80 shadow-xs"
+                  : ""
+              } ${mobileCls}`}
+            >
+              {puck.isEditing && (
+                <div className="pointer-events-none absolute top-2 left-2.5 z-0 rounded bg-indigo-50/90 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
+                  {title || "Khung thiết kế tự do"} • Kéo & chồng lớp tự do
+                </div>
+              )}
+              <Items
+                style={{ minHeight: `${boxHeight}px`, isolation: "isolate" }}
+                className="canva-freeform-slot relative h-full w-full"
+                minEmptyHeight={puck.isEditing ? boxHeight : 0}
+              />
+            </section>
+          </FreeformParentProvider>
+        );
+      },
+    },
+  });
+
+export const groupBlockComponent = defineRegistryComponent<GroupBlockProps>({
+  type: "GroupBlock",
+  label: "Nhóm đối tượng (Group)",
+  category: "layout",
+  aiDescription:
+    "Grouped container keeping child elements bundled together cleanly.",
+  exportKind: "static",
+  slotFields: ["items"],
+  propsSchema: GroupBlockPropsSchema,
+  puckConfig: {
+    label: "Nhóm đối tượng (Group)",
+    fields: {
+      visualStyle: createSpacingBoxField("Nền, viền & bo góc nhóm"),
+      frame: createArrangeField("Vị trí & Kích thước"),
+      items: { type: "slot", label: "Các lớp trong nhóm" },
+    },
+    ...makeCanvasLifecycle<GroupBlockProps>("GroupBlock"),
+    resolveData: (data) => {
+      const { changed, normalized } = normalizeFreeformSlotItems(data.props.items);
+      if (!changed) return { props: data.props };
+      return {
+        props: {
+          ...data.props,
+          items: normalized as unknown as Slot,
+        },
+      };
+    },
+    defaultProps: {
+      mode: "freeform",
+      items: [] as unknown as Slot,
+    },
+    render: ({ id, mode, visualStyle, frame, layer, items: Items, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const isFreeform = mode !== "stack";
+      return (
+        <FreeformParentProvider
+          value={{ isFreeformParent: isFreeform, frameId: id }}
+        >
+          <div
+            id={id}
+            data-group-block={id}
+            style={buildBlockRootStyle({
+              visualStyle,
+              frame,
+              layer,
+              isFreeformChild: isFreeformParent,
+              isEditing: puck.isEditing,
+            })}
+            className={`relative overflow-visible ${
+              puck.isEditing ? "outline-1 outline-dashed outline-blue-300/70" : ""
+            }`}
+          >
+            <Items
+              style={isFreeform ? { isolation: "isolate" } : undefined}
+              className={
+                isFreeform
+                  ? "canva-freeform-slot relative h-full w-full"
+                  : "space-y-3"
+              }
+              minEmptyHeight={puck.isEditing ? 48 : 0}
+            />
+          </div>
+        </FreeformParentProvider>
       );
     },
   },
@@ -684,10 +1046,12 @@ export const columnsComponent = defineRegistryComponent<ColumnsProps>({
         ],
       },
       visualStyle: createSpacingBoxField("Màu nền & đệm khối Columns"),
+      frame: createArrangeField("Kích thước & Xoay"),
       col1: { type: "slot", label: "Cột 1" },
       col2: { type: "slot", label: "Cột 2" },
       col3: { type: "slot", label: "Cột 3" },
     },
+    ...makeCanvasLifecycle<ColumnsProps>("Columns"),
     defaultProps: {
       layoutRatio: "50-50",
       gap: "md",
@@ -701,6 +1065,8 @@ export const columnsComponent = defineRegistryComponent<ColumnsProps>({
       layoutRatio,
       gap,
       visualStyle,
+      frame,
+      layer,
       col1: Col1,
       col2: Col2,
       col3: Col3,
@@ -731,7 +1097,12 @@ export const columnsComponent = defineRegistryComponent<ColumnsProps>({
       return (
         <section
           id={id}
-          style={getElementStyleObject(visualStyle)}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isEditing: puck.isEditing,
+          })}
           className="px-6 py-8"
         >
           <div
@@ -810,8 +1181,10 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
       visualStyle: createSpacingBoxField("Tùy chỉnh màu nút, chữ & bo góc", {
         showShadow: true,
       }),
+      frame: createArrangeField("Vị trí & Kích thước"),
       interactions: createFlowEditorField("Flow khi bấm nút"),
     },
+    ...makeCanvasLifecycle<ButtonProps>("Button"),
     defaultProps: {
       label: "Bấm vào đây",
       variant: "primary",
@@ -826,9 +1199,12 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
       size,
       align,
       visualStyle,
+      frame,
+      layer,
       interactions,
       puck,
     }) => {
+      const { isFreeformParent } = useFreeformParent();
       const flowBadge = puck.isEditing ? describeFlowsBadge(interactions) : null;
       const sizeCls =
         size === "sm"
@@ -842,6 +1218,37 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
           : variant === "outline"
             ? "border border-slate-300 bg-white text-slate-900 hover:bg-slate-50"
             : "bg-[#4f75ff] text-white hover:opacity-90";
+
+      const btnStyle = buildBlockRootStyle({
+        visualStyle,
+        frame,
+        layer,
+        isFreeformChild: isFreeformParent,
+        isEditing: puck.isEditing,
+      });
+
+      if (isFreeformParent) {
+        return (
+          <button
+            id={id}
+            type="button"
+            data-flow-el="true"
+            data-layer-locked={layer?.locked ? "true" : undefined}
+            style={btnStyle}
+            onClick={(e) => handleElementClickFlow(e, interactions, puck)}
+            className={`inline-flex items-center justify-center rounded-xl font-semibold transition active:scale-[0.99] ${sizeCls} ${variantCls}`}
+          >
+            <InlineText
+              value={label}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="label"
+            />
+            <FlowEditBadge label={flowBadge} />
+          </button>
+        );
+      }
+
       const wrapCls =
         align === "center"
           ? "text-center"
@@ -850,12 +1257,16 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
             : "text-left";
 
       return (
-        <div className={wrapCls}>
+        <div
+          className={wrapCls}
+          style={layer?.hidden ? { display: "none" } : undefined}
+        >
           <button
             id={id}
             type="button"
             data-flow-el="true"
-            style={getElementStyleObject(visualStyle)}
+            data-layer-locked={layer?.locked ? "true" : undefined}
+            style={btnStyle}
             onClick={(e) => handleElementClickFlow(e, interactions, puck)}
             className={`inline-flex items-center justify-center rounded-xl font-semibold transition active:scale-[0.99] ${sizeCls} ${variantCls}`}
           >
@@ -875,14 +1286,14 @@ export const buttonComponent = defineRegistryComponent<ButtonProps>({
 
 export const headingComponent = defineRegistryComponent<HeadingProps>({
   type: "Heading",
-  label: "Heading",
+  label: "Tiêu đề (Heading)",
   category: "basic",
   aiDescription:
     "Standalone heading with custom font, size (px), weight, color, and alignment.",
   exportKind: "static",
   propsSchema: HeadingPropsSchema,
   puckConfig: {
-    label: "Heading",
+    label: "Tiêu đề (Heading)",
     fields: {
       text: { type: "text", label: "Nội dung tiêu đề" },
       level: {
@@ -894,23 +1305,17 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
           { label: "H3", value: "h3" },
         ],
       },
-      align: {
-        type: "radio",
-        label: "Căn lề nhanh",
-        options: [
-          { label: "Trái", value: "left" },
-          { label: "Giữa", value: "center" },
-          { label: "Phải", value: "right" },
-        ],
-      },
-      visualStyle: createTypographyField("Font, Cỡ chữ & Màu chữ"),
+      visualStyle: createTypographyField("Font, Cỡ chữ, Căn lề & Màu chữ"),
+      frame: createArrangeField("Vị trí & Kích thước"),
     },
+    ...makeCanvasLifecycle<HeadingProps>("Heading"),
     defaultProps: {
       text: "Tiêu đề mục mới",
       level: "h2",
       align: "left",
     },
-    render: ({ id, text, level, align, visualStyle, puck }) => {
+    render: ({ id, text, level, align, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
       const Tag = level ?? "h2";
       const sizeCls =
         Tag === "h1"
@@ -918,27 +1323,35 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
           : Tag === "h3"
             ? "text-xl font-semibold"
             : "text-2xl font-bold";
+      const effAlign = visualStyle?.textAlign ?? align;
       const alignCls =
-        align === "center"
+        effAlign === "center"
           ? "text-center"
-          : align === "right"
+          : effAlign === "right"
             ? "text-right"
             : "text-left";
       return (
-        <div className={`mx-auto max-w-4xl px-6 py-3 ${alignCls}`}>
-          <Tag
-            id={id}
-            style={getElementStyleObject(visualStyle)}
-            className={`${sizeCls} text-slate-900`}
-          >
-            <InlineText
-              value={text}
-              isEditing={puck.isEditing}
-              componentId={id}
-              propName="text"
-            />
-          </Tag>
-        </div>
+        <Tag
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className={`${
+            isFreeformParent ? "overflow-hidden" : "mx-auto max-w-4xl px-6 py-3"
+          } ${sizeCls} text-slate-900 ${alignCls}`}
+        >
+          <InlineText
+            value={text}
+            isEditing={puck.isEditing}
+            componentId={id}
+            propName="text"
+          />
+        </Tag>
       );
     },
   },
@@ -946,53 +1359,55 @@ export const headingComponent = defineRegistryComponent<HeadingProps>({
 
 export const textBlockComponent = defineRegistryComponent<TextBlockProps>({
   type: "TextBlock",
-  label: "Text Block",
+  label: "Đoạn văn bản",
   category: "basic",
   aiDescription: "Paragraph body text block with custom typography and color.",
   exportKind: "static",
   propsSchema: TextBlockPropsSchema,
   puckConfig: {
-    label: "Text Block",
+    label: "Đoạn văn bản",
     fields: {
       content: { type: "textarea", label: "Nội dung đoạn văn" },
-      align: {
-        type: "radio",
-        label: "Căn lề nhanh",
-        options: [
-          { label: "Trái", value: "left" },
-          { label: "Giữa", value: "center" },
-          { label: "Phải", value: "right" },
-        ],
-      },
-      visualStyle: createTypographyField("Font, Cỡ chữ & Màu chữ"),
+      visualStyle: createTypographyField("Font, Cỡ chữ, Căn lề & Màu chữ"),
+      frame: createArrangeField("Vị trí & Kích thước"),
     },
+    ...makeCanvasLifecycle<TextBlockProps>("TextBlock"),
     defaultProps: {
       content: "Nhập nội dung giới thiệu hoặc mô tả chi tiết tại đây.",
       align: "left",
     },
-    render: ({ id, content, align, visualStyle, puck }) => {
+    render: ({ id, content, align, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const effAlign = visualStyle?.textAlign ?? align;
       const alignCls =
-        align === "center"
+        effAlign === "center"
           ? "text-center"
-          : align === "right"
+          : effAlign === "right"
             ? "text-right"
             : "text-left";
       return (
-        <div className={`mx-auto max-w-4xl px-6 py-2 ${alignCls}`}>
-          <p
-            id={id}
-            style={getElementStyleObject(visualStyle)}
-            className="leading-relaxed text-slate-700"
-          >
-            <InlineText
-              value={content}
-              isEditing={puck.isEditing}
-              componentId={id}
-              propName="content"
-              multiline
-            />
-          </p>
-        </div>
+        <p
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className={`${
+            isFreeformParent ? "overflow-hidden" : "mx-auto max-w-4xl px-6 py-2"
+          } leading-relaxed text-slate-700 ${alignCls}`}
+        >
+          <InlineText
+            value={content}
+            isEditing={puck.isEditing}
+            componentId={id}
+            propName="content"
+            multiline
+          />
+        </p>
       );
     },
   },
@@ -1000,10 +1415,10 @@ export const textBlockComponent = defineRegistryComponent<TextBlockProps>({
 
 export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
   type: "ImageBlock",
-  label: "Image (Hình ảnh)",
+  label: "Hình ảnh",
   category: "basic",
   aiDescription:
-    "Responsive image block supporting normal flow, overlay front layer, behind layer, or full background mode.",
+    "Responsive image block supporting freeform resize, non-destructive crop, fit/fill, opacity, and 4-corner radius.",
   exportKind: "static",
   propsSchema: ImageBlockPropsSchema,
   puckConfig: {
@@ -1011,9 +1426,36 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
     fields: {
       src: { type: "text", label: "Đường dẫn ảnh (URL)" },
       alt: { type: "text", label: "Mô tả ảnh (Alt)" },
+      fit: {
+        type: "radio",
+        label: "Hiển thị trong khung",
+        options: [
+          { label: "Phủ đầy (Fill)", value: "fill" },
+          { label: "Vừa khung (Fit)", value: "fit" },
+        ],
+      },
+      cropZoom: {
+        type: "number",
+        label: "Phóng to cắt ảnh (1 – 4x)",
+        min: 1,
+        max: 4,
+        step: 0.1,
+      },
+      focusX: {
+        type: "number",
+        label: "Tâm ngang (%)",
+        min: 0,
+        max: 100,
+      },
+      focusY: {
+        type: "number",
+        label: "Tâm dọc (%)",
+        min: 0,
+        max: 100,
+      },
       layerMode: {
         type: "select",
-        label: "Chế độ lớp (Layer)",
+        label: "Chế độ lớp (trong bố cục thường)",
         options: [
           { label: "Khối trong dòng (Mặc định)", value: "flow" },
           { label: "Nổi lên trên layer khác", value: "front" },
@@ -1023,7 +1465,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
       },
       anchor: {
         type: "select",
-        label: "Vị trí căn (khi nổi/làm lớp)",
+        label: "Vị trí căn (khi ở trong dòng)",
         options: [
           { label: "Giữa", value: "center" },
           { label: "Góc trên trái", value: "top-left" },
@@ -1034,38 +1476,28 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
       },
       widthPercent: {
         type: "number",
-        label: "Độ rộng ảnh (%)",
+        label: "Độ rộng ảnh (%) khi ở trong dòng",
         min: 10,
         max: 100,
-      },
-      opacity: {
-        type: "number",
-        label: "Độ rõ nét / Opacity (%)",
-        min: 10,
-        max: 100,
-      },
-      rounded: {
-        type: "select",
-        label: "Bo góc nhanh",
-        options: [
-          { label: "Vuông", value: "none" },
-          { label: "Vừa", value: "md" },
-          { label: "Tròn mềm", value: "xl" },
-        ],
       },
       caption: { type: "text", label: "Chú thích (tùy chọn)" },
-      visualStyle: createSpacingBoxField("Bo góc, viền & đổ bóng ảnh", {
+      frame: createArrangeField("Vị trí & Kích thước"),
+      visualStyle: createSpacingBoxField("Bo 4 góc, viền, đổ bóng & độ mờ", {
         showPadding: false,
       }),
     },
+    ...makeCanvasLifecycle<ImageBlockProps>("ImageBlock"),
     defaultProps: {
       src: "/images/builder-illustration.png",
       alt: "Hình minh họa website",
-      rounded: "xl",
       layerMode: "flow",
       anchor: "center",
       widthPercent: 100,
       opacity: 100,
+      fit: "fill",
+      cropZoom: 1,
+      focusX: 50,
+      focusY: 50,
       caption: "",
     },
     render: ({
@@ -1077,38 +1509,103 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
       anchor,
       widthPercent,
       opacity,
+      fit,
+      cropZoom,
+      focusX,
+      focusY,
       caption,
       visualStyle,
+      frame,
+      layer,
       puck,
     }) => {
-      const rCls =
-        rounded === "none"
+      const { isFreeformParent } = useFreeformParent();
+      const hasCustomRadius = Boolean(resolveCornerRadiusCss(visualStyle));
+      const fallbackRadiusCls = hasCustomRadius
+        ? ""
+        : rounded === "none"
           ? "rounded-none"
           : rounded === "md"
             ? "rounded-lg"
             : "rounded-2xl";
-      const safeOpacity =
-        typeof opacity === "number"
-          ? Math.max(0.1, Math.min(1, opacity / 100))
-          : 1;
-      const safeWidth =
-        typeof widthPercent === "number"
-          ? Math.max(10, Math.min(100, widthPercent))
-          : 100;
+
+      const legacyOpacity =
+        typeof visualStyle?.opacity === "number"
+          ? undefined
+          : typeof opacity === "number"
+            ? Math.max(0.1, Math.min(1, opacity / 100))
+            : undefined;
+
+      const fx = typeof focusX === "number" ? focusX : 50;
+      const fy = typeof focusY === "number" ? focusY : 50;
+      const zoomScale = typeof cropZoom === "number" && cropZoom > 1 ? cropZoom : 1;
+
+      const imgCropStyle: CSSProperties = {
+        width: "100%",
+        height: "100%",
+        objectFit: fit === "fit" ? "contain" : "cover",
+        objectPosition: `${fx}% ${fy}%`,
+        transform: zoomScale > 1 ? `scale(${zoomScale})` : undefined,
+        transformOrigin: `${fx}% ${fy}%`,
+        display: "block",
+      };
+
+      const frameStyle = buildBlockRootStyle({
+        visualStyle,
+        frame,
+        layer,
+        isFreeformChild: isFreeformParent,
+        isEditing: puck.isEditing,
+        extra: {
+          ...(legacyOpacity !== undefined ? { opacity: legacyOpacity } : {}),
+        },
+      });
+
+      if (isFreeformParent) {
+        return (
+          <figure
+            id={id}
+            data-image-crop-box="true"
+            data-layer-locked={layer?.locked ? "true" : undefined}
+            style={{
+              ...frameStyle,
+              overflow: "hidden",
+            }}
+            className={`shadow-sm ${fallbackRadiusCls}`}
+          >
+            <img
+              src={src}
+              alt={alt || "Image"}
+              style={imgCropStyle}
+              draggable={false}
+            />
+          </figure>
+        );
+      }
 
       if (layerMode === "background") {
         return (
           <figure
             id={id}
             data-image-layer="background"
-            style={{ opacity: safeOpacity }}
+            style={{
+              ...(layer?.hidden ? { display: "none" } : {}),
+              opacity:
+                legacyOpacity ??
+                (typeof visualStyle?.opacity === "number"
+                  ? visualStyle.opacity / 100
+                  : 1),
+            }}
             className="pointer-events-none absolute inset-0 z-0 h-full w-full overflow-hidden"
           >
             <img
               src={src}
               alt={alt || "Background image"}
-              style={getElementStyleObject(visualStyle)}
-              className={`h-full w-full object-cover ${rCls}`}
+              style={{
+                ...imgCropStyle,
+                ...getElementStyleObject(visualStyle),
+              }}
+              className={`h-full w-full ${fallbackRadiusCls}`}
             />
             {puck.isEditing && (
               <span className="pointer-events-auto absolute top-2 right-2 rounded bg-slate-900/75 px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -1118,6 +1615,11 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
           </figure>
         );
       }
+
+      const safeWidth =
+        typeof widthPercent === "number"
+          ? Math.max(10, Math.min(100, widthPercent))
+          : 100;
 
       const layerCls =
         layerMode === "front"
@@ -1137,18 +1639,25 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
         <figure
           id={id}
           data-image-layer={layerMode ?? "flow"}
+          data-image-crop-box="true"
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={frameStyle}
           className={`mx-auto max-w-4xl px-6 ${layerCls}`}
         >
-          <img
-            src={src}
-            alt={alt || "Image"}
+          <div
             style={{
-              width: `${safeWidth}%`,
-              opacity: safeOpacity,
-              ...getElementStyleObject(visualStyle),
+              width: typeof frame?.w === "number" ? "100%" : `${safeWidth}%`,
+              height: typeof frame?.h === "number" ? `${frame.h}px` : undefined,
             }}
-            className={`max-h-[460px] object-cover shadow-sm ${anchorJustifyCls} ${rCls}`}
-          />
+            className={`max-h-[460px] overflow-hidden shadow-sm ${anchorJustifyCls} ${fallbackRadiusCls}`}
+          >
+            <img
+              src={src}
+              alt={alt || "Image"}
+              style={imgCropStyle}
+              className="max-h-[460px] w-full"
+            />
+          </div>
           {caption && (
             <figcaption className="mt-2 text-center text-xs text-slate-500">
               {caption}
@@ -1182,7 +1691,8 @@ export const spacerComponent = defineRegistryComponent<SpacerProps>({
       },
     },
     defaultProps: { height: "md" },
-    render: ({ id, height }) => {
+    render: ({ id, height, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
       const hCls =
         height === "sm"
           ? "h-4"
@@ -1191,7 +1701,19 @@ export const spacerComponent = defineRegistryComponent<SpacerProps>({
             : height === "xl"
               ? "h-22"
               : "h-8";
-      return <div id={id} className={`w-full ${hCls}`} aria-hidden="true" />;
+      return (
+        <div
+          id={id}
+          style={getBoxLayoutStyle({
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className={`w-full ${hCls}`}
+          aria-hidden="true"
+        />
+      );
     },
   },
 });
@@ -1216,15 +1738,27 @@ export const dividerComponent = defineRegistryComponent<DividerProps>({
       },
     },
     defaultProps: { lineStyle: "solid" },
-    render: ({ id, lineStyle }) => (
-      <div id={id} className="mx-auto max-w-5xl px-6 py-4">
-        <hr
-          className={`border-slate-200 ${
-            lineStyle === "dashed" ? "border-dashed" : "border-solid"
-          }`}
-        />
-      </div>
-    ),
+    render: ({ id, lineStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      return (
+        <div
+          id={id}
+          style={getBoxLayoutStyle({
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className={isFreeformParent ? "flex items-center" : "mx-auto max-w-5xl px-6 py-4"}
+        >
+          <hr
+            className={`w-full border-slate-200 ${
+              lineStyle === "dashed" ? "border-dashed" : "border-solid"
+            }`}
+          />
+        </div>
+      );
+    },
   },
 });
 
@@ -1309,6 +1843,8 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
       themeVariant,
       visualStyle,
       ctaStyle,
+      frame,
+      layer,
       ctaInteractions,
       extraActions: ExtraActions,
       puck,
@@ -1325,7 +1861,12 @@ export const heroComponent = defineRegistryComponent<HeroProps>({
       const subCls =
         themeVariant === "light" ? "text-slate-600" : "opacity-85";
       const ctaId = id ? `${id}-cta` : undefined;
-      const heroCustomStyle = getElementStyleObject(visualStyle);
+      const heroCustomStyle = buildBlockRootStyle({
+        visualStyle,
+        frame,
+        layer,
+        isEditing: puck.isEditing,
+      });
       const ctaCustomStyle = getElementStyleObject(ctaStyle);
 
       return (
@@ -1432,10 +1973,15 @@ export const featuresComponent = defineRegistryComponent<FeaturesProps>({
         },
       ],
     },
-    render: ({ id, sectionTitle, visualStyle, items, puck }) => (
+    render: ({ id, sectionTitle, visualStyle, frame, layer, items, puck }) => (
       <section
         id={id}
-        style={getElementStyleObject(visualStyle)}
+        style={buildBlockRootStyle({
+          visualStyle,
+          frame,
+          layer,
+          isEditing: puck.isEditing,
+        })}
         className="bg-white px-6 py-16 text-slate-900"
       >
         <div className="mx-auto max-w-5xl space-y-10">
@@ -1517,10 +2063,15 @@ export const pricingComponent = defineRegistryComponent<PricingProps>({
         },
       ],
     },
-    render: ({ id, sectionTitle, visualStyle, plans, puck }) => (
+    render: ({ id, sectionTitle, visualStyle, frame, layer, plans, puck }) => (
       <section
         id={id}
-        style={getElementStyleObject(visualStyle)}
+        style={buildBlockRootStyle({
+          visualStyle,
+          frame,
+          layer,
+          isEditing: puck.isEditing,
+        })}
         className="bg-slate-50 px-6 py-16 text-slate-900"
       >
         <div className="mx-auto max-w-5xl space-y-10">
@@ -1609,6 +2160,8 @@ export const contactFormComponent = defineRegistryComponent<ContactFormProps>({
       endpointUrl,
       buttonColor,
       visualStyle,
+      frame,
+      layer,
       fields,
       puck,
     }) => {
@@ -1617,10 +2170,19 @@ export const contactFormComponent = defineRegistryComponent<ContactFormProps>({
         Array.isArray(fields) && fields.length > 0
           ? fields
           : DEFAULT_CONTACT_FORM_FIELDS;
-      const formCustomStyle = getElementStyleObject(visualStyle);
+      const formCustomStyle = buildBlockRootStyle({
+        visualStyle,
+        frame,
+        layer,
+        isEditing: puck.isEditing,
+      });
 
       return (
-        <section id="contact" className="bg-slate-50 px-6 py-16 text-slate-900">
+        <section
+          id="contact"
+          style={layer?.hidden ? { display: "none" } : undefined}
+          className="bg-slate-50 px-6 py-16 text-slate-900"
+        >
           <div
             id={id}
             style={formCustomStyle}
@@ -1839,7 +2401,7 @@ export const tabsSectionComponent = defineRegistryComponent<TabsSectionProps>({
         },
       ],
     },
-    render: ({ id, visualStyle, tabs, puck }) => {
+    render: ({ id, visualStyle, frame, layer, tabs, puck }) => {
       const [activeIdx, setActiveIdx] = useState(0);
       const list = tabs ?? [];
 
@@ -1847,7 +2409,12 @@ export const tabsSectionComponent = defineRegistryComponent<TabsSectionProps>({
         <section
           id={id}
           data-tabs-root={id}
-          style={getElementStyleObject(visualStyle)}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isEditing: puck.isEditing,
+          })}
           className="px-6 py-12"
         >
           <div className="mx-auto max-w-4xl">
@@ -1927,13 +2494,18 @@ export const accordionComponent = defineRegistryComponent<AccordionProps>({
         },
       ],
     },
-    render: ({ id, sectionTitle, visualStyle, items, puck }) => {
+    render: ({ id, sectionTitle, visualStyle, frame, layer, items, puck }) => {
       const [openIdx, setOpenIdx] = useState<number | null>(0);
       return (
         <section
           id={id}
           data-accordion-root={id}
-          style={getElementStyleObject(visualStyle)}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isEditing: puck.isEditing,
+          })}
           className="px-6 py-14"
         >
           <div className="mx-auto max-w-3xl space-y-6">
@@ -1985,20 +2557,534 @@ export const accordionComponent = defineRegistryComponent<AccordionProps>({
   },
 });
 
+function sanitizeVideoEmbedUrl(raw?: string): { kind: "iframe" | "video" | "empty"; url: string } {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return { kind: "empty", url: "" };
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return { kind: "empty", url: "" };
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host.includes("youtube.com") || host.includes("youtu.be")) {
+      let vid = parsed.searchParams.get("v");
+      if (!vid && host.includes("youtu.be")) {
+        vid = parsed.pathname.slice(1).split("/")[0] ?? null;
+      }
+      if (!vid && parsed.pathname.includes("/embed/")) {
+        vid = parsed.pathname.split("/embed/")[1]?.split("/")[0] ?? null;
+      }
+      if (vid && /^[a-zA-Z0-9_-]{6,20}$/.test(vid)) {
+        return { kind: "iframe", url: `https://www.youtube.com/embed/${vid}` };
+      }
+    }
+    if (host.includes("vimeo.com")) {
+      const idMatch = parsed.pathname.match(/\/(\d+)/);
+      if (idMatch?.[1]) {
+        return { kind: "iframe", url: `https://player.vimeo.com/video/${idMatch[1]}` };
+      }
+    }
+    if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(trimmed)) {
+      return { kind: "video", url: trimmed };
+    }
+  } catch {
+    return { kind: "empty", url: "" };
+  }
+  return { kind: "empty", url: "" };
+}
+
+const INLINE_ICON_PATHS: Record<IconBlockProps["iconName"], string[]> = {
+  star: [
+    "M3.612 15.443c-.386.198-.824-.149-.746-.592l.83-4.73L.173 6.765c-.329-.314-.158-.888.283-.95l4.898-.696L7.538.792c.197-.39.73-.39.927 0l2.184 4.327 4.898.696c.441.062.612.636.282.95l-3.522 3.356.83 4.73c.078.443-.36.79-.746.592L8 13.187l-4.389 2.256z",
+  ],
+  heart: [
+    "M8 1.314C12.438-3.248 23.534 4.735 8 15-7.534 4.736 3.562-3.248 8 1.314",
+  ],
+  check: [
+    "M12.736 3.97a.733.733 0 0 1 1.047 0c.286.289.29.756.01 1.05L7.88 12.01a.733.733 0 0 1-1.065.02L3.217 8.384a.757.757 0 0 1 0-1.06.733.733 0 0 1 1.047 0l3.052 3.093 5.4-6.425z",
+  ],
+  rocket: [
+    "M9.752 6.193c.599.6 1.73.437 2.528-.362s.96-1.932.362-2.531c-.599-.6-1.73-.438-2.528.361-.798.8-.96 1.933-.362 2.532",
+    "M15.811 3.312c-.363 1.534-1.334 3.626-3.64 6.218l-.24 2.408a2.56 2.56 0 0 1-.732 1.526L8.817 15.85a.51.51 0 0 1-.867-.434l.27-1.899c.04-.28-.013-.593-.131-.956a9 9 0 0 0-.249-.657l-.082-.202c-.815-.197-1.578-.662-2.191-1.277-.614-.615-1.079-1.379-1.275-2.195l-.203-.083a10 10 0 0 0-.655-.248c-.363-.119-.675-.172-.955-.132l-1.896.27A.51.51 0 0 1 .15 7.17l2.382-2.386c.41-.41.947-.67 1.524-.734h.006l2.4-.238C9.005 1.55 11.087.582 12.623.208c.89-.217 1.59-.232 2.08-.188.244.023.435.06.57.093q.1.026.16.045c.184.06.279.13.351.295l.029.073a3.5 3.5 0 0 1 .157.721c.055.485.051 1.178-.159 2.065m-4.828 7.475.04-.04-.107 1.081a1.54 1.54 0 0 1-.44.913l-1.298 1.3.054-.38c.072-.506-.034-.993-.172-1.418a9 9 0 0 0-.164-.45c.738-.065 1.462-.38 2.087-1.006M5.205 5c-.625.626-.94 1.351-1.004 2.09a9 9 0 0 0-.45-.164c-.424-.138-.91-.244-1.416-.172l-.38.054 1.3-1.3c.245-.246.566-.401.91-.44l1.08-.107zm9.406-3.961c-.38-.034-.967-.027-1.746.163-1.558.38-3.917 1.496-6.937 4.521-.62.62-.799 1.34-.687 2.051.107.676.483 1.362 1.048 1.928.564.565 1.25.941 1.924 1.049.71.112 1.429-.067 2.048-.688 3.079-3.083 4.192-5.444 4.556-6.987.183-.771.18-1.345.138-1.713a3 3 0 0 0-.045-.283 3 3 0 0 0-.3-.041Z",
+    "M7.009 12.139a7.6 7.6 0 0 1-1.804-1.352A7.6 7.6 0 0 1 3.794 8.86c-1.102.992-1.965 5.054-1.839 5.18.125.126 3.936-.896 5.054-1.902Z",
+  ],
+  sparkles: [
+    "M7.657 6.247c.11-.33.576-.33.686 0l.645 1.937a2.89 2.89 0 0 0 1.829 1.828l1.936.645c.33.11.33.576 0 .686l-1.937.645a2.89 2.89 0 0 0-1.828 1.829l-.645 1.936a.361.361 0 0 1-.686 0l-.645-1.937a2.89 2.89 0 0 0-1.828-1.828l-1.937-.645a.361.361 0 0 1 0-.686l1.937-.645a2.89 2.89 0 0 0 1.828-1.828zM3.794 1.148a.217.217 0 0 1 .412 0l.387 1.162c.173.518.579.924 1.097 1.097l1.162.387a.217.217 0 0 1 0 .412l-1.162.387A1.73 1.73 0 0 0 4.593 5.69l-.387 1.162a.217.217 0 0 1-.412 0L3.407 5.69A1.73 1.73 0 0 0 2.31 4.593l-1.162-.387a.217.217 0 0 1 0-.412l1.162-.387A1.73 1.73 0 0 0 3.407 2.31zM10.863.099a.145.145 0 0 1 .274 0l.258.774c.115.346.386.617.732.732l.774.258a.145.145 0 0 1 0 .274l-.774.258a1.16 1.16 0 0 0-.732.732l-.258.774a.145.145 0 0 1-.274 0l-.258-.774a1.16 1.16 0 0 0-.732-.732L9.1 2.137a.145.145 0 0 1 0-.274l.774-.258c.346-.115.617-.386.732-.732z",
+  ],
+  shield: [
+    "M5.338 1.59a61 61 0 0 0-2.837.856.48.48 0 0 0-.328.39c-.554 4.157.726 7.19 2.253 9.188a10.7 10.7 0 0 0 2.287 2.233c.346.244.652.42.893.533q.18.085.293.118a1 1 0 0 0 .101.025 1 1 0 0 0 .1-.025q.114-.034.294-.118c.24-.113.547-.29.893-.533a10.7 10.7 0 0 0 2.287-2.233c1.527-1.997 2.807-5.031 2.253-9.188a.48.48 0 0 0-.328-.39c-.651-.213-1.75-.56-2.837-.855C9.552 1.29 8.531 1.067 8 1.067c-.53 0-1.552.223-2.662.524zM5.072.56C6.157.265 7.31 0 8 0s1.843.265 2.928.56c1.11.3 2.229.655 2.887.87a1.54 1.54 0 0 1 1.044 1.262c.596 4.477-.787 7.795-2.465 9.99a11.8 11.8 0 0 1-2.517 2.453 7 7 0 0 1-1.048.625c-.28.132-.581.24-.829.24s-.548-.108-.829-.24a7 7 0 0 1-1.048-.625 11.8 11.8 0 0 1-2.517-2.453C1.928 10.487.545 7.169 1.141 2.692A1.54 1.54 0 0 1 2.185 1.43 63 63 0 0 1 5.072.56",
+    "M10.854 5.146a.5.5 0 0 1 0 .708l-3 3a.5.5 0 0 1-.708 0l-1.5-1.5a.5.5 0 1 1 .708-.708L7.5 7.793l2.646-2.647a.5.5 0 0 1 .708 0",
+  ],
+  zap: [
+    "M11.251.068a.5.5 0 0 1 .227.58L9.677 6.5H13a.5.5 0 0 1 .364.843l-8 8.5a.5.5 0 0 1-.842-.49L6.323 9.5H3a.5.5 0 0 1-.364-.843l8-8.5a.5.5 0 0 1 .615-.09zM4.157 8.5H7a.5.5 0 0 1 .478.647L6.11 13.59l5.732-6.09H9a.5.5 0 0 1-.478-.647L9.89 2.41z",
+  ],
+  mail: [
+    "M0 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v.217l7 4.2 7-4.2V4a1 1 0 0 0-1-1zm13 2.383-4.708 2.825L15 11.105zm-.034 6.876-5.64-3.471L8 9.583l-1.326-.795-5.64 3.47A1 1 0 0 0 2 13h12a1 1 0 0 0 .966-.741M1 11.105l4.708-2.897L1 5.383z",
+  ],
+  phone: [
+    "M3.654 1.328a.678.678 0 0 0-1.015-.063L1.605 2.3c-.483.484-.661 1.169-.45 1.77a17.6 17.6 0 0 0 4.168 6.608 17.6 17.6 0 0 0 6.608 4.168c.601.211 1.286.033 1.77-.45l1.034-1.034a.678.678 0 0 0-.063-1.015l-2.307-1.794a.68.68 0 0 0-.58-.122l-2.19.547a1.75 1.75 0 0 1-1.657-.459L5.482 8.062a1.75 1.75 0 0 1-.46-1.657l.548-2.19a.68.68 0 0 0-.122-.58zM1.884.511a1.745 1.745 0 0 1 2.612.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.68.68 0 0 0 .178.643l2.457 2.457a.68.68 0 0 0 .644.178l2.189-.547a1.75 1.75 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.6 18.6 0 0 1-7.01-4.42 18.6 18.6 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877z",
+  ],
+  "map-pin": [
+    "M12.166 8.94c-.524 1.062-1.234 2.12-1.96 3.07A32 32 0 0 1 8 14.58a32 32 0 0 1-2.206-2.57c-.726-.95-1.436-2.008-1.96-3.07C3.304 7.867 3 6.862 3 6a5 5 0 0 1 10 0c0 .862-.305 1.867-.834 2.94M8 16s6-5.686 6-10A6 6 0 0 0 2 6c0 4.314 6 10 6 10",
+    "M8 8a2 2 0 1 1 0-4 2 2 0 0 1 0 4m0 1a3 3 0 1 0 0-6 3 3 0 0 0 0 6",
+  ],
+  award: [
+    "M9.669.864 8 0 6.331.864l-1.858.282-.842 1.68-1.337 1.32L2.6 6l-.306 1.854 1.337 1.32.842 1.68 1.858.282L8 12l1.669-.864 1.858-.282.842-1.68 1.337-1.32L13.4 6l.306-1.854-1.337-1.32-.842-1.68zm1.196 1.193.684 1.365 1.086 1.072L12.387 6l.248 1.506-1.086 1.072-.684 1.365-1.51.229L8 10.874l-1.355-.702-1.51-.229-.684-1.365-1.086-1.072L3.614 6l-.25-1.506 1.087-1.072.684-1.365 1.51-.229L8 1.126l1.356.702z",
+    "M4 11.794V16l4-1 4 1v-4.206l-2.018.306L8 13.126 6.018 12.1z",
+  ],
+  users: [
+    "M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1zm-7.978-1L7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002-.014.002zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4m3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0M6.936 9.28a6 6 0 0 0-1.23-.247A7 7 0 0 0 5 9c-4 0-5 3-5 4q0 1 1 1h4.216A2.24 2.24 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816M4.92 10A5.5 5.5 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275ZM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0m3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4",
+  ],
+  "arrow-right": [
+    "M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8",
+  ],
+  play: [
+    "m11.596 8.697-6.363 3.692c-.54.313-1.233-.066-1.233-.697V4.308c0-.63.692-1.01 1.233-.696l6.363 3.692a.802.802 0 0 1 0 1.393",
+  ],
+};
+
+export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
+  type: "ShapeBlock",
+  label: "Hình khối",
+  category: "basic",
+  aiDescription: "Decorative or container shape supporting solid fill, gradient, 4-corner radius, and freeform stacking.",
+  exportKind: "static",
+  propsSchema: ShapeBlockPropsSchema,
+  puckConfig: {
+    label: "Hình khối",
+    fields: {
+      shapeType: {
+        type: "select",
+        label: "Hình dáng",
+        options: [
+          { label: "Hình chữ nhật", value: "rectangle" },
+          { label: "Hình tròn / Oval", value: "circle" },
+          { label: "Bo viên thuốc (Pill)", value: "pill" },
+        ],
+      },
+      label: { type: "text", label: "Chữ bên trong (tùy chọn)" },
+      visualStyle: createSpacingBoxField("Màu nền, viền, bo góc & độ mờ"),
+      frame: createArrangeField("Vị trí & Kích thước"),
+    },
+    defaultProps: {
+      shapeType: "rectangle",
+      label: "",
+      visualStyle: {
+        backgroundColor: "#e0e7ff",
+        radiusTL: 16,
+        radiusTR: 16,
+        radiusBR: 16,
+        radiusBL: 16,
+      },
+    },
+    render: ({ id, shapeType, label, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const shapeRadius =
+        shapeType === "circle"
+          ? "9999px"
+          : shapeType === "pill"
+            ? "9999px"
+            : undefined;
+      return (
+        <div
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+            extra: {
+              ...(shapeRadius && !resolveCornerRadiusCss(visualStyle)
+                ? { borderRadius: shapeRadius }
+                : {}),
+              minHeight: isFreeformParent ? undefined : "96px",
+            },
+          })}
+          className={`flex items-center justify-center bg-indigo-100 p-4 text-sm font-semibold text-slate-800 ${
+            isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
+          }`}
+        >
+          {label ? <span>{label}</span> : null}
+        </div>
+      );
+    },
+  },
+});
+
+export const iconBlockComponent = defineRegistryComponent<IconBlockProps>({
+  type: "IconBlock",
+  label: "Biểu tượng",
+  category: "basic",
+  aiDescription: "Crisp inline vector icon with color, size, and box styles.",
+  exportKind: "static",
+  propsSchema: IconBlockPropsSchema,
+  puckConfig: {
+    label: "Biểu tượng",
+    fields: {
+      iconName: {
+        type: "select",
+        label: "Chọn biểu tượng",
+        options: [
+          { label: "Lấp lánh (Sparkles)", value: "sparkles" },
+          { label: "Ngôi sao (Star)", value: "star" },
+          { label: "Trái tim (Heart)", value: "heart" },
+          { label: "Dấu tích (Check)", value: "check" },
+          { label: "Tên lửa (Rocket)", value: "rocket" },
+          { label: "Khiên bảo vệ (Shield)", value: "shield" },
+          { label: "Tia chớp (Zap)", value: "zap" },
+          { label: "Email", value: "mail" },
+          { label: "Điện thoại", value: "phone" },
+          { label: "Địa điểm", value: "map-pin" },
+          { label: "Huy chương", value: "award" },
+          { label: "Đội ngũ", value: "users" },
+          { label: "Mũi tên", value: "arrow-right" },
+          { label: "Phát (Play)", value: "play" },
+        ],
+      },
+      iconSize: { type: "number", label: "Cỡ biểu tượng (px)", min: 16, max: 120 },
+      iconColor: createColorPickerField("Màu biểu tượng"),
+      visualStyle: createSpacingBoxField("Nền hộp, viền & bo góc", { showPadding: true }),
+      frame: createArrangeField("Vị trí & Kích thước"),
+    },
+    defaultProps: {
+      iconName: "sparkles",
+      iconSize: 32,
+      iconColor: "#4f75ff",
+    },
+    render: ({ id, iconName, iconSize, iconColor, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const paths = INLINE_ICON_PATHS[iconName ?? "sparkles"] ?? INLINE_ICON_PATHS.sparkles;
+      const sz = typeof iconSize === "number" ? iconSize : 32;
+      return (
+        <div
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className="inline-flex items-center justify-center rounded-xl p-2"
+        >
+          <svg
+            viewBox="0 0 16 16"
+            width={sz}
+            height={sz}
+            fill={iconColor || "#4f75ff"}
+            aria-hidden="true"
+          >
+            {paths.map((d, idx) => (
+              <path key={idx} d={d} />
+            ))}
+          </svg>
+        </div>
+      );
+    },
+  },
+});
+
+export const videoBlockComponent = defineRegistryComponent<VideoBlockProps>({
+  type: "VideoBlock",
+  label: "Video",
+  category: "basic",
+  aiDescription: "Responsive YouTube, Vimeo, or MP4 video block.",
+  exportKind: "static",
+  propsSchema: VideoBlockPropsSchema,
+  puckConfig: {
+    label: "Video",
+    fields: {
+      embedUrl: { type: "text", label: "Link YouTube, Vimeo hoặc .mp4" },
+      aspectRatio: {
+        type: "select",
+        label: "Tỷ lệ khung hình",
+        options: [
+          { label: "Màn ảnh rộng (16:9)", value: "16/9" },
+          { label: "Chuẩn (4:3)", value: "4/3" },
+          { label: "Vuông (1:1)", value: "1/1" },
+        ],
+      },
+      caption: { type: "text", label: "Chú thích (tùy chọn)" },
+      visualStyle: createSpacingBoxField("Bo góc, viền & đổ bóng", { showPadding: false }),
+      frame: createArrangeField("Vị trí & Kích thước"),
+    },
+    defaultProps: {
+      embedUrl: "",
+      aspectRatio: "16/9",
+      caption: "",
+    },
+    render: ({ id, embedUrl, aspectRatio, caption, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const parsed = sanitizeVideoEmbedUrl(embedUrl);
+      const ratioCls =
+        aspectRatio === "4/3"
+          ? "aspect-[4/3]"
+          : aspectRatio === "1/1"
+            ? "aspect-square"
+            : "aspect-video";
+
+      return (
+        <figure
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className={isFreeformParent ? "overflow-hidden" : "mx-auto max-w-4xl px-6 py-4"}
+        >
+          <div className={`w-full overflow-hidden rounded-2xl bg-slate-900 ${isFreeformParent ? "h-full" : ratioCls}`}>
+            {parsed.kind === "iframe" ? (
+              <iframe
+                src={parsed.url}
+                title={caption || "Video"}
+                className="h-full w-full border-0"
+                allowFullScreen
+              />
+            ) : parsed.kind === "video" ? (
+              <video src={parsed.url} controls className="h-full w-full object-cover" />
+            ) : (
+              <div className="flex h-full min-h-[160px] flex-col items-center justify-center gap-1 p-4 text-center text-xs text-slate-400">
+                <span className="font-semibold text-slate-200">Khối Video</span>
+                <span>Dán link YouTube, Vimeo hoặc file .mp4 ở bảng thuộc tính bên phải</span>
+              </div>
+            )}
+          </div>
+          {caption && (
+            <figcaption className="mt-2 text-center text-xs text-slate-500">
+              {caption}
+            </figcaption>
+          )}
+        </figure>
+      );
+    },
+  },
+});
+
+export const badgeComponent = defineRegistryComponent<BadgeProps>({
+  type: "Badge",
+  label: "Nhãn nội dung",
+  category: "basic",
+  aiDescription: "Highlight pill label/tag usable inline or stacked over images.",
+  exportKind: "static",
+  propsSchema: BadgePropsSchema,
+  puckConfig: {
+    label: "Nhãn nội dung",
+    fields: {
+      text: { type: "text", label: "Nội dung nhãn" },
+      tone: {
+        type: "select",
+        label: "Tông màu nhanh",
+        options: [
+          { label: "Xanh dương", value: "blue" },
+          { label: "Xanh ngọc", value: "emerald" },
+          { label: "Vàng hổ phách", value: "amber" },
+          { label: "Hồng đỏ", value: "rose" },
+          { label: "Xám tối giản", value: "slate" },
+        ],
+      },
+      visualStyle: createTypographyField("Font, Cỡ chữ & Màu tùy chỉnh"),
+      frame: createArrangeField("Vị trí & Kích thước"),
+    },
+    defaultProps: {
+      text: "NỔI BẬT",
+      tone: "blue",
+    },
+    render: ({ id, text, tone, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const toneCls =
+        tone === "emerald"
+          ? "bg-emerald-100 text-emerald-800"
+          : tone === "amber"
+            ? "bg-amber-100 text-amber-800"
+            : tone === "rose"
+              ? "bg-rose-100 text-rose-800"
+              : tone === "slate"
+                ? "bg-slate-200 text-slate-800"
+                : "bg-blue-100 text-blue-800";
+
+      return (
+        <span
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className={`inline-flex items-center justify-center rounded-full px-3 py-1 text-xs font-bold tracking-wide ${toneCls}`}
+        >
+          <InlineText
+            value={text}
+            isEditing={puck.isEditing}
+            componentId={id}
+            propName="text"
+          />
+        </span>
+      );
+    },
+  },
+});
+
+export const testimonialComponent = defineRegistryComponent<TestimonialProps>({
+  type: "Testimonial",
+  label: "Đánh giá khách hàng",
+  category: "sections",
+  aiDescription: "Customer testimonial card with quote, star rating, author, and role.",
+  exportKind: "static",
+  propsSchema: TestimonialPropsSchema,
+  puckConfig: {
+    label: "Đánh giá khách hàng",
+    fields: {
+      quote: { type: "textarea", label: "Nội dung đánh giá" },
+      author: { type: "text", label: "Tên khách hàng" },
+      role: { type: "text", label: "Chức vụ / Công ty" },
+      rating: { type: "number", label: "Số sao (1–5)", min: 1, max: 5 },
+      visualStyle: createSpacingBoxField("Màu nền, viền & bo góc thẻ"),
+      frame: createArrangeField("Vị trí & Kích thước"),
+    },
+    defaultProps: {
+      quote: "Website xây dựng nhanh chóng, giao diện chuyên nghiệp và rất dễ tự chỉnh sửa.",
+      author: "Nguyễn Minh Anh",
+      role: "Giám đốc Marketing",
+      rating: 5,
+    },
+    render: ({ id, quote, author, role, rating, visualStyle, frame, layer, puck }) => {
+      const { isFreeformParent } = useFreeformParent();
+      const stars = "★".repeat(Math.max(1, Math.min(5, Math.round(rating ?? 5))));
+      return (
+        <article
+          id={id}
+          data-layer-locked={layer?.locked ? "true" : undefined}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isFreeformChild: isFreeformParent,
+            isEditing: puck.isEditing,
+          })}
+          className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-800 shadow-sm"
+        >
+          <div className="mb-2 text-sm text-amber-500" aria-label={`${rating} sao`}>
+            {stars}
+          </div>
+          <p className="text-sm leading-relaxed text-slate-700">
+            “
+            <InlineText
+              value={quote}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="quote"
+              multiline
+            />
+            ”
+          </p>
+          <div className="mt-4 border-t border-slate-100 pt-3">
+            <div className="text-sm font-bold text-slate-900">
+              <InlineText
+                value={author}
+                isEditing={puck.isEditing}
+                componentId={id}
+                propName="author"
+              />
+            </div>
+            {role && <div className="text-xs text-slate-500">{role}</div>}
+          </div>
+        </article>
+      );
+    },
+  },
+});
+
+export const gridLayoutComponent = defineRegistryComponent<GridLayoutProps>({
+  type: "GridLayout",
+  label: "Bố cục dạng lưới",
+  category: "layout",
+  aiDescription: "Responsive CSS Grid container for multi-column cards and photo galleries.",
+  exportKind: "static",
+  slotFields: ["items"],
+  propsSchema: GridLayoutPropsSchema,
+  puckConfig: {
+    label: "Bố cục dạng lưới",
+    fields: {
+      columnsDesktop: {
+        type: "select",
+        label: "Số cột trên Desktop",
+        options: [
+          { label: "2 cột", value: "2" },
+          { label: "3 cột", value: "3" },
+          { label: "4 cột", value: "4" },
+        ],
+      },
+      gap: { type: "number", label: "Khoảng cách giữa các ô (px)", min: 0, max: 64 },
+      visualStyle: createSpacingBoxField("Màu nền & đệm lưới"),
+      frame: createArrangeField("Kích thước & Xoay"),
+      items: { type: "slot", label: "Các phần tử trong lưới" },
+    },
+    defaultProps: {
+      columnsDesktop: "3",
+      gap: 20,
+      items: [] as unknown as Slot,
+    },
+    render: ({ id, columnsDesktop, gap, visualStyle, frame, layer, items: Items, puck }) => {
+      const colsCls =
+        columnsDesktop === "4"
+          ? "sm:grid-cols-2 lg:grid-cols-4"
+          : columnsDesktop === "2"
+            ? "md:grid-cols-2"
+            : "sm:grid-cols-2 lg:grid-cols-3";
+      return (
+        <section
+          id={id}
+          style={buildBlockRootStyle({
+            visualStyle,
+            frame,
+            layer,
+            isEditing: puck.isEditing,
+          })}
+          className="px-6 py-8"
+        >
+          <Items
+            style={{ gap: `${gap ?? 20}px` }}
+            className={`mx-auto grid max-w-6xl grid-cols-1 ${colsCls}`}
+            minEmptyHeight={puck.isEditing ? 96 : 0}
+          />
+        </section>
+      );
+    },
+  },
+});
+
 export const REGISTRY_COMPONENTS = [
   headerNavbarComponent,
   navLinkComponent,
   footerComponent,
   containerComponent,
   flexBoxComponent,
+  freeformFrameComponent,
+  groupBlockComponent,
   columnsComponent,
+  gridLayoutComponent,
   heroComponent,
   featuresComponent,
   pricingComponent,
+  testimonialComponent,
   buttonComponent,
   headingComponent,
   textBlockComponent,
+  badgeComponent,
   imageBlockComponent,
+  videoBlockComponent,
+  iconBlockComponent,
+  shapeBlockComponent,
   spacerComponent,
   dividerComponent,
   contactFormComponent,

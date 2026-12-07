@@ -8,6 +8,7 @@ const KNOWN_SLOT_KEYS = [
   "navItems",
   "links",
   "content",
+  "items",
   "col1",
   "col2",
   "col3",

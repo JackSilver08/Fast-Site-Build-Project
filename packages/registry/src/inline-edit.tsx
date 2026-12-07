@@ -1,7 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { usePuck } from "@puckeditor/core";
+import { useEffect, useRef, useState } from "react";
+import { useGetPuck } from "@puckeditor/core";
+
+function notifyInlineEditState(
+  el: HTMLElement | null,
+  componentId: string,
+  active: boolean
+) {
+  const doc = el?.ownerDocument;
+  if (!doc) return;
+  doc.dispatchEvent(
+    new CustomEvent("canva-inline-edit", {
+      detail: { componentId, active },
+    })
+  );
+}
 
 function InlineEditableInner({
   value,
@@ -16,9 +30,21 @@ function InlineEditableInner({
   multiline?: boolean;
   className?: string;
 }) {
-  const { dispatch, getItemById, getSelectorForId } = usePuck();
+  const getPuck = useGetPuck();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
+  const rootSpanRef = useRef<HTMLSpanElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    const target = inputRef.current ?? rootSpanRef.current;
+    notifyInlineEditState(target, componentId, editing);
+    return () => {
+      if (editing) {
+        notifyInlineEditState(target, componentId, false);
+      }
+    };
+  }, [componentId, editing]);
 
   function startEdit() {
     setDraft(value);
@@ -29,6 +55,7 @@ function InlineEditableInner({
     setEditing(false);
     const trimmed = draft;
     if (trimmed === value) return;
+    const { dispatch, getItemById, getSelectorForId } = getPuck();
     const item = getItemById(componentId);
     const selector = getSelectorForId(componentId);
     if (!item || !selector) return;
@@ -51,9 +78,14 @@ function InlineEditableInner({
     if (multiline) {
       return (
         <textarea
+          ref={(el) => {
+            inputRef.current = el;
+          }}
+          data-inline-editing="true"
           autoFocus
           rows={3}
           value={draft}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={commit}
@@ -63,15 +95,20 @@ function InlineEditableInner({
               setEditing(false);
             }
           }}
-          className={`w-full rounded bg-white/95 px-2 py-1 text-slate-900 shadow-sm outline-2 outline-[#4f75ff] ${className ?? ""}`}
+          className={`relative z-30 w-full rounded bg-white/95 px-2 py-1 text-slate-900 shadow-sm outline-2 outline-[#4f75ff] ${className ?? ""}`}
         />
       );
     }
     return (
       <input
+        ref={(el) => {
+          inputRef.current = el;
+        }}
+        data-inline-editing="true"
         type="text"
         autoFocus
         value={draft}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
@@ -84,13 +121,14 @@ function InlineEditableInner({
             setEditing(false);
           }
         }}
-        className={`inline-block min-w-[80px] rounded bg-white/95 px-2 py-0.5 text-slate-900 shadow-sm outline-2 outline-[#4f75ff] ${className ?? ""}`}
+        className={`relative z-30 inline-block min-w-[80px] rounded bg-white/95 px-2 py-0.5 text-slate-900 shadow-sm outline-2 outline-[#4f75ff] ${className ?? ""}`}
       />
     );
   }
 
   return (
     <span
+      ref={rootSpanRef}
       onDoubleClick={(e) => {
         e.stopPropagation();
         startEdit();

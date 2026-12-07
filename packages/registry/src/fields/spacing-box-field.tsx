@@ -3,6 +3,7 @@
 import type { CustomField } from "@puckeditor/core";
 import type { ElementVisualStyle } from "../style-schema";
 import { ColorSwatchPicker } from "./color-field";
+import { CornerRadiusControls } from "./corner-radius-field";
 
 export function createSpacingBoxField(
   label = "Nền, Bo góc & Khoảng cách",
@@ -150,52 +151,50 @@ export function createSpacingBoxField(
           )}
 
           {(showRadius || showShadow) && (
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-200 pt-2">
+            <div className="space-y-2.5 border-t border-slate-200 pt-2">
               {showRadius && (
+                <CornerRadiusControls style={style} onPatch={patch} />
+              )}
+
+              <div className="grid grid-cols-2 gap-2">
+                {showShadow && (
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-slate-600">
+                      Đổ bóng
+                    </label>
+                    <select
+                      value={style.shadow ?? "none"}
+                      onChange={(e) =>
+                        patch({
+                          shadow: e.target.value as ElementVisualStyle["shadow"],
+                        })
+                      }
+                      className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="none">Không</option>
+                      <option value="sm">Nhẹ</option>
+                      <option value="md">Vừa</option>
+                      <option value="lg">Nổi sâu</option>
+                    </select>
+                  </div>
+                )}
+
                 <div>
                   <div className="mb-1 flex justify-between text-[11px] text-slate-600">
-                    <span>Bo góc</span>
-                    <span className="font-mono">
-                      {style.borderRadius !== undefined
-                        ? `${style.borderRadius}px`
-                        : "Auto"}
-                    </span>
+                    <span>Độ rõ nét</span>
+                    <span className="font-mono">{style.opacity ?? 100}%</span>
                   </div>
                   <input
                     type="range"
-                    min={0}
-                    max={48}
-                    step={2}
-                    value={style.borderRadius ?? 12}
-                    onChange={(e) =>
-                      patch({ borderRadius: Number(e.target.value) })
-                    }
+                    min={10}
+                    max={100}
+                    step={5}
+                    value={style.opacity ?? 100}
+                    onChange={(e) => patch({ opacity: Number(e.target.value) })}
                     className="w-full accent-[#4f75ff]"
                   />
                 </div>
-              )}
-
-              {showShadow && (
-                <div>
-                  <label className="mb-1 block text-[11px] font-medium text-slate-600">
-                    Đổ bóng
-                  </label>
-                  <select
-                    value={style.shadow ?? "none"}
-                    onChange={(e) =>
-                      patch({
-                        shadow: e.target.value as ElementVisualStyle["shadow"],
-                      })
-                    }
-                    className="w-full rounded-md border border-slate-300 bg-white px-2 py-1 text-xs"
-                  >
-                    <option value="none">Không</option>
-                    <option value="sm">Nhẹ</option>
-                    <option value="md">Vừa</option>
-                    <option value="lg">Nổi sâu</option>
-                  </select>
-                </div>
-              )}
+              </div>
             </div>
           )}
 

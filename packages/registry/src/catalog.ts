@@ -1,7 +1,11 @@
 import type { Slot } from "@puckeditor/core";
 import { z } from "zod";
 import { InteractionFlowsArraySchema } from "./flow-schema";
-import { ElementVisualStyleSchema } from "./style-schema";
+import {
+  ElementVisualStyleSchema,
+  FrameSchema,
+  LayerMetaSchema,
+} from "./style-schema";
 import type { ComponentCatalogEntry } from "./types";
 
 export const SlotArraySchema = z
@@ -52,6 +56,8 @@ export const NavLinkPropsSchema = z.object({
   href: z.string().max(300).default("#"),
   variant: z.enum(["link", "pill", "outline"]).default("link"),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   interactions: InteractionFlowsArraySchema,
 });
 export type NavLinkProps = z.infer<typeof NavLinkPropsSchema>;
@@ -63,6 +69,8 @@ export const HeaderNavbarPropsSchema = z.object({
   sticky: z.boolean().default(true),
   themeTone: z.enum(["light", "dark"]).default("light"),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   navItems: SlotArraySchema,
   slotManager: z.any().optional(),
 });
@@ -73,6 +81,8 @@ export const FooterPropsSchema = z.object({
   brandName: z.string().min(1).max(80),
   copyright: z.string().max(180),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   links: SlotArraySchema,
   slotManager: z.any().optional(),
 });
@@ -84,6 +94,8 @@ export const ContainerPropsSchema = z.object({
   paddingY: z.enum(["sm", "md", "lg"]).default("md"),
   backgroundTone: z.enum(["white", "slate", "dark"]).default("white"),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   content: SlotArraySchema,
 });
 export type ContainerProps = z.infer<typeof ContainerPropsSchema>;
@@ -96,10 +108,34 @@ export const FlexBoxPropsSchema = z.object({
   align: z.enum(["start", "center", "end", "stretch"]).default("center"),
   gap: z.number().min(0).max(80).default(16),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   items: SlotArraySchema,
   slotManager: z.any().optional(),
 });
 export type FlexBoxProps = z.infer<typeof FlexBoxPropsSchema>;
+
+export const FreeformFramePropsSchema = z.object({
+  id: z.string().optional(),
+  title: z.string().max(120).optional(),
+  minHeight: z.number().min(160).max(2000).default(460),
+  keepFreeformOnMobile: z.boolean().default(false),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+  items: SlotArraySchema,
+});
+export type FreeformFrameProps = z.infer<typeof FreeformFramePropsSchema>;
+
+export const GroupBlockPropsSchema = z.object({
+  id: z.string().optional(),
+  mode: z.enum(["freeform", "stack"]).optional(),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+  items: SlotArraySchema,
+});
+export type GroupBlockProps = z.infer<typeof GroupBlockPropsSchema>;
 
 export const ColumnsPropsSchema = z.object({
   id: z.string().optional(),
@@ -109,6 +145,8 @@ export const ColumnsPropsSchema = z.object({
     .default("50-50"),
   gap: z.enum(["sm", "md", "lg"]).default("md"),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   col1: SlotArraySchema,
   col2: SlotArraySchema,
   col3: SlotArraySchema,
@@ -122,6 +160,8 @@ export const ButtonPropsSchema = z.object({
   size: z.enum(["sm", "md", "lg"]).default("md"),
   align: z.enum(["left", "center", "right"]).default("left"),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   interactions: InteractionFlowsArraySchema,
 });
 export type ButtonProps = z.infer<typeof ButtonPropsSchema>;
@@ -130,16 +170,20 @@ export const HeadingPropsSchema = z.object({
   id: z.string().optional(),
   text: z.string().min(1).max(160),
   level: z.enum(["h1", "h2", "h3"]).default("h2"),
-  align: z.enum(["left", "center", "right"]).default("left"),
+  align: z.enum(["left", "center", "right"]).optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
 });
 export type HeadingProps = z.infer<typeof HeadingPropsSchema>;
 
 export const TextBlockPropsSchema = z.object({
   id: z.string().optional(),
   content: z.string().min(1).max(2000),
-  align: z.enum(["left", "center", "right"]).default("left"),
+  align: z.enum(["left", "center", "right"]).optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
 });
 export type TextBlockProps = z.infer<typeof TextBlockPropsSchema>;
 
@@ -147,27 +191,37 @@ export const ImageBlockPropsSchema = z.object({
   id: z.string().optional(),
   src: z.string().min(1).max(500),
   alt: z.string().max(200),
-  rounded: z.enum(["none", "md", "xl"]).default("xl"),
+  rounded: z.enum(["none", "md", "xl"]).optional(),
   layerMode: z.enum(["flow", "front", "behind", "background"]).default("flow"),
   anchor: z
     .enum(["center", "top-left", "top-right", "bottom-left", "bottom-right"])
     .default("center"),
   widthPercent: z.number().min(10).max(100).default(100),
-  opacity: z.number().min(10).max(100).default(100),
+  opacity: z.number().min(10).max(100).optional(),
+  fit: z.enum(["fill", "fit"]).default("fill"),
+  cropZoom: z.number().min(1).max(4).default(1),
+  focusX: z.number().min(0).max(100).default(50),
+  focusY: z.number().min(0).max(100).default(50),
   caption: z.string().max(200).optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
 });
 export type ImageBlockProps = z.infer<typeof ImageBlockPropsSchema>;
 
 export const SpacerPropsSchema = z.object({
   id: z.string().optional(),
   height: z.enum(["sm", "md", "lg", "xl"]).default("md"),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
 });
 export type SpacerProps = z.infer<typeof SpacerPropsSchema>;
 
 export const DividerPropsSchema = z.object({
   id: z.string().optional(),
   lineStyle: z.enum(["solid", "dashed"]).default("solid"),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
 });
 export type DividerProps = z.infer<typeof DividerPropsSchema>;
 
@@ -181,6 +235,8 @@ export const HeroPropsSchema = z.object({
   themeVariant: z.enum(["dark", "light", "gradient"]).default("dark"),
   visualStyle: ElementVisualStyleSchema.optional(),
   ctaStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   ctaInteractions: InteractionFlowsArraySchema,
   extraActions: SlotArraySchema,
   slotManager: z.any().optional(),
@@ -191,6 +247,8 @@ export const FeaturesPropsSchema = z.object({
   id: z.string().optional(),
   sectionTitle: z.string().min(1).max(120),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   items: z
     .array(
       z.object({
@@ -207,6 +265,8 @@ export const PricingPropsSchema = z.object({
   id: z.string().optional(),
   sectionTitle: z.string().min(1).max(120),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   plans: z
     .array(
       z.object({
@@ -229,6 +289,8 @@ export const ContactFormPropsSchema = z.object({
   endpointUrl: z.string().max(300).optional(),
   buttonColor: z.string().max(60).optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   fields: z.array(FormFieldItemSchema).default(DEFAULT_CONTACT_FORM_FIELDS),
 });
 export type ContactFormProps = z.infer<typeof ContactFormPropsSchema>;
@@ -237,6 +299,7 @@ export const ModalDialogPropsSchema = z.object({
   id: z.string().optional(),
   modalId: z.string().min(1).max(60).default("popup-1"),
   title: z.string().min(1).max(120),
+  layer: LayerMetaSchema.optional(),
   body: SlotArraySchema,
 });
 export type ModalDialogProps = z.infer<typeof ModalDialogPropsSchema>;
@@ -244,6 +307,8 @@ export type ModalDialogProps = z.infer<typeof ModalDialogPropsSchema>;
 export const TabsSectionPropsSchema = z.object({
   id: z.string().optional(),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   tabs: z
     .array(
       z.object({
@@ -260,6 +325,8 @@ export const AccordionPropsSchema = z.object({
   id: z.string().optional(),
   sectionTitle: z.string().min(1).max(120),
   visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
   items: z
     .array(
       z.object({
@@ -271,6 +338,88 @@ export const AccordionPropsSchema = z.object({
     .max(10),
 });
 export type AccordionProps = z.infer<typeof AccordionPropsSchema>;
+
+export const ShapeBlockPropsSchema = z.object({
+  id: z.string().optional(),
+  shapeType: z.enum(["rectangle", "circle", "pill"]).default("rectangle"),
+  label: z.string().max(80).optional(),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+});
+export type ShapeBlockProps = z.infer<typeof ShapeBlockPropsSchema>;
+
+export const IconBlockPropsSchema = z.object({
+  id: z.string().optional(),
+  iconName: z
+    .enum([
+      "star",
+      "heart",
+      "check",
+      "rocket",
+      "sparkles",
+      "shield",
+      "zap",
+      "mail",
+      "phone",
+      "map-pin",
+      "award",
+      "users",
+      "arrow-right",
+      "play",
+    ])
+    .default("sparkles"),
+  iconSize: z.number().min(16).max(120).default(32),
+  iconColor: z.string().max(40).optional(),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+});
+export type IconBlockProps = z.infer<typeof IconBlockPropsSchema>;
+
+export const VideoBlockPropsSchema = z.object({
+  id: z.string().optional(),
+  embedUrl: z.string().max(500).default(""),
+  aspectRatio: z.enum(["16/9", "4/3", "1/1"]).default("16/9"),
+  caption: z.string().max(180).optional(),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+});
+export type VideoBlockProps = z.infer<typeof VideoBlockPropsSchema>;
+
+export const BadgePropsSchema = z.object({
+  id: z.string().optional(),
+  text: z.string().min(1).max(80),
+  tone: z.enum(["blue", "emerald", "amber", "rose", "slate"]).default("blue"),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+});
+export type BadgeProps = z.infer<typeof BadgePropsSchema>;
+
+export const TestimonialPropsSchema = z.object({
+  id: z.string().optional(),
+  quote: z.string().min(1).max(500),
+  author: z.string().min(1).max(80),
+  role: z.string().max(100).optional(),
+  rating: z.number().min(1).max(5).default(5),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+});
+export type TestimonialProps = z.infer<typeof TestimonialPropsSchema>;
+
+export const GridLayoutPropsSchema = z.object({
+  id: z.string().optional(),
+  columnsDesktop: z.enum(["2", "3", "4"]).default("3"),
+  gap: z.number().min(0).max(64).default(20),
+  visualStyle: ElementVisualStyleSchema.optional(),
+  frame: FrameSchema.optional(),
+  layer: LayerMetaSchema.optional(),
+  items: SlotArraySchema,
+});
+export type GridLayoutProps = z.infer<typeof GridLayoutPropsSchema>;
 
 export const COMPONENT_CATALOG: ComponentCatalogEntry<any>[] = [
   {
@@ -314,12 +463,30 @@ export const COMPONENT_CATALOG: ComponentCatalogEntry<any>[] = [
   },
   {
     type: "FlexBox",
-    label: "FlexBox (Xếp Ngang/Dọc)",
+    label: "Bố cục ngang/dọc (Flexbox)",
     category: "layout",
     aiDescription: "Flexible row/column flexbox container with wrap, alignment, and gap controls.",
     exportKind: "static",
     slotFields: ["items"],
     propsSchema: FlexBoxPropsSchema,
+  },
+  {
+    type: "FreeformFrame",
+    label: "Khung thiết kế tự do",
+    category: "layout",
+    aiDescription: "Canva/Figma-style freeform frame allowing drag, resize, rotate, and layer stacking.",
+    exportKind: "static",
+    slotFields: ["items"],
+    propsSchema: FreeformFramePropsSchema,
+  },
+  {
+    type: "GroupBlock",
+    label: "Nhóm đối tượng (Group)",
+    category: "layout",
+    aiDescription: "Grouped container of elements preserving relative layout or freeform offsets.",
+    exportKind: "static",
+    slotFields: ["items"],
+    propsSchema: GroupBlockPropsSchema,
   },
   {
     type: "Columns",
@@ -436,11 +603,60 @@ export const COMPONENT_CATALOG: ComponentCatalogEntry<any>[] = [
   },
   {
     type: "AccordionSection",
-    label: "FAQ / Accordion",
+    label: "Nội dung thu gọn/mở rộng",
     category: "interactive",
     aiDescription: "Expandable FAQ / Accordion section.",
     exportKind: "client-interactive",
     propsSchema: AccordionPropsSchema,
+  },
+  {
+    type: "ShapeBlock",
+    label: "Hình khối",
+    category: "basic",
+    aiDescription: "Decorative or container shape (rectangle, circle, pill) supporting fills, corners, and freeform stacking.",
+    exportKind: "static",
+    propsSchema: ShapeBlockPropsSchema,
+  },
+  {
+    type: "IconBlock",
+    label: "Biểu tượng",
+    category: "basic",
+    aiDescription: "Crisp inline SVG vector icon with customizable size, color, and background badge.",
+    exportKind: "static",
+    propsSchema: IconBlockPropsSchema,
+  },
+  {
+    type: "VideoBlock",
+    label: "Video",
+    category: "basic",
+    aiDescription: "Responsive YouTube, Vimeo, or MP4 video player block.",
+    exportKind: "static",
+    propsSchema: VideoBlockPropsSchema,
+  },
+  {
+    type: "Badge",
+    label: "Nhãn nội dung",
+    category: "basic",
+    aiDescription: "Highlight pill label/tag that can be placed inline or layered on top of images.",
+    exportKind: "static",
+    propsSchema: BadgePropsSchema,
+  },
+  {
+    type: "Testimonial",
+    label: "Đánh giá khách hàng",
+    category: "sections",
+    aiDescription: "Customer review card with quote, star rating, author name, and role.",
+    exportKind: "static",
+    propsSchema: TestimonialPropsSchema,
+  },
+  {
+    type: "GridLayout",
+    label: "Bố cục dạng lưới",
+    category: "layout",
+    aiDescription: "Responsive CSS Grid container for multi-column cards and galleries.",
+    exportKind: "static",
+    slotFields: ["items"],
+    propsSchema: GridLayoutPropsSchema,
   },
 ];
 

@@ -1,9 +1,14 @@
 import {
+  compileFrameCss,
   compileResponsiveStyleCss,
   DEFAULT_THEME_TOKENS,
+  getBlockSlotKeys,
+  type CanonicalBlock,
+  type CanonicalPuckData,
+  type ElementFrame,
+  type ElementLayerMeta,
   type ThemeTokens,
 } from "@builder/registry";
-import { walkDocumentBlocks } from "../tree";
 import type { PageCodegenInput } from "./js-compiler";
 
 export type TailwindCompileFn = (
@@ -49,6 +54,7 @@ function buildThemeCssVariables(theme?: Partial<ThemeTokens>): string {
 function buildRuntimeHelperCss(): string {
   return `
 [data-modal-id][data-open="true"] { display: flex !important; }
+.canva-freeform-slot { position: relative; isolation: isolate; }
 #aiwb-toast-root { position: fixed; bottom: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
 .aiwb-toast { border-radius: 10px; padding: 10px 16px; font-size: 13px; font-weight: 600; color: #fff; box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2); }
 .aiwb-toast-info { background: #2563eb; }
@@ -93,44 +99,104 @@ export async function compileProjectCss(params: {
     }
   }
   for (const page of pages) {
-    walkDocumentBlocks(page.data, (block) => {
-      if (block.props?.id && block.props?.responsiveStyle) {
-        const css = compileResponsiveStyleCss(
-          block.props.id,
-          block.props.responsiveStyle
-        );
-        if (css) customRules.push(css);
+    const walkWithParent = (
+      list: unknown,
+      parentBlock: CanonicalBlock | null
+    ) => {
+      if (!Array.isArray(list)) return;
+      const isFreeformChild =
+        parentBlock?.type === "FreeformFrame" ||
+        parentBlock?.type === "GroupBlock";
+      const keepFreeformOnMobile = Boolean(
+        parentBlock?.props?.keepFreeformOnMobile
+      );
+
+      for (let i = 0; i < list.length; i++) {
+        const raw = list[i];
+        if (!raw || typeof raw !== "object" || !("type" in raw)) continue;
+        const block = raw as CanonicalBlock;
+
+        if (block.props?.id && block.props?.responsiveStyle) {
+          const css = compileResponsiveStyleCss(
+            block.props.id,
+            block.props.responsiveStyle
+          );
+          if (css) customRules.push(css);
+        }
+        if (block.props?.id && block.props?.visualStyle) {
+          const visualCss = compileResponsiveStyleCss(
+            block.props.id,
+            block.props.visualStyle
+          );
+          if (visualCss) customRules.push(visualCss);
+        }
+        if (block.props?.id) {
+          const frameCss = compileFrameCss({
+            elementId: block.props.id,
+            frame: block.props.frame as ElementFrame | undefined,
+            layer: block.props.layer as ElementLayerMeta | undefined,
+            isFreeformChild,
+            keepFreeformOnMobile,
+            zIndex: isFreeformChild ? i + 1 : undefined,
+          });
+          if (frameCss) customRules.push(frameCss);
+        }
+        if (block.props?.id && block.type === "ImageBlock") {
+          const fit = block.props.fit === "fit" ? "contain" : "cover";
+          const fx =
+            typeof block.props.focusX === "number" ? block.props.focusX : 50;
+          const fy =
+            typeof block.props.focusY === "number" ? block.props.focusY : 50;
+          const zoom =
+            typeof block.props.cropZoom === "number" && block.props.cropZoom > 1
+              ? block.props.cropZoom
+              : 1;
+          const safeId = block.props.id.replace(/[^a-zA-Z0-9_-]/g, "");
+          if (safeId) {
+            const imgDecls = [
+              `object-fit: ${fit};`,
+              `object-position: ${fx}% ${fy}%;`,
+              ...(zoom > 1
+                ? [
+                    `transform: scale(${zoom});`,
+                    `transform-origin: ${fx}% ${fy}%;`,
+                  ]
+                : []),
+            ];
+            customRules.push(`#${safeId} img { ${imgDecls.join(" ")} }`);
+          }
+        }
+        if (
+          block.props?.id &&
+          block.type === "HeroSection" &&
+          block.props?.ctaStyle
+        ) {
+          const ctaCss = compileResponsiveStyleCss(
+            `${block.props.id}-cta`,
+            block.props.ctaStyle
+          );
+          if (ctaCss) customRules.push(ctaCss);
+        }
+        if (
+          block.props?.id &&
+          block.type === "ContactForm" &&
+          typeof block.props?.buttonColor === "string" &&
+          /^#[0-9a-fA-F]{3,8}$/.test(block.props.buttonColor.trim())
+        ) {
+          const btnColor = block.props.buttonColor.trim();
+          customRules.push(
+            `#${block.props.id} button[type="submit"] { background-color: ${btnColor}; border-color: ${btnColor}; }`
+          );
+        }
+
+        for (const slotKey of getBlockSlotKeys(block)) {
+          walkWithParent(block.props?.[slotKey], block);
+        }
       }
-      if (block.props?.id && block.props?.visualStyle) {
-        const visualCss = compileResponsiveStyleCss(
-          block.props.id,
-          block.props.visualStyle
-        );
-        if (visualCss) customRules.push(visualCss);
-      }
-      if (
-        block.props?.id &&
-        block.type === "HeroSection" &&
-        block.props?.ctaStyle
-      ) {
-        const ctaCss = compileResponsiveStyleCss(
-          `${block.props.id}-cta`,
-          block.props.ctaStyle
-        );
-        if (ctaCss) customRules.push(ctaCss);
-      }
-      if (
-        block.props?.id &&
-        block.type === "ContactForm" &&
-        typeof block.props?.buttonColor === "string" &&
-        /^#[0-9a-fA-F]{3,8}$/.test(block.props.buttonColor.trim())
-      ) {
-        const btnColor = block.props.buttonColor.trim();
-        customRules.push(
-          `#${block.props.id} button[type="submit"] { background-color: ${btnColor}; border-color: ${btnColor}; }`
-        );
-      }
-    });
+    };
+
+    const docData = page.data as CanonicalPuckData;
+    walkWithParent(docData.content, null);
   }
 
   let tailwindCss = `*, *::before, *::after { box-sizing: border-box; }

@@ -1,21 +1,19 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { registerOverlayPortal, usePuck, type ComponentData } from "@puckeditor/core";
 import {
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  ArrowDown,
-  ArrowUp,
-  Columns2,
-  Copy,
-  Image as ImageIcon,
-  Minus,
-  Plus,
-  Rows3,
-  Trash2,
-} from "lucide-react";
+  createUsePuck,
+  registerOverlayPortal,
+  useGetPuck,
+  type ComponentData,
+} from "@puckeditor/core";
+import type { ElementFrame, ElementLayerMeta } from "@builder/registry";
+import { BsIcon, type BsIconName } from "./bs-icons";
+import { useCanvasOverlay } from "./CanvasOverlayState";
+import { ImageCropMode } from "./ImageCropMode";
+import { TransformHandles } from "./TransformHandles";
+
+const usePuckSelect = createUsePuck();
 
 interface ComponentOverlayProps {
   children: ReactNode;
@@ -46,7 +44,9 @@ function FloatingToolbarInner({
   componentId: string;
   componentType: string;
 }) {
-  const { appState, dispatch, getItemById, getSelectorForId } = usePuck();
+  const item = usePuckSelect((s) => s.getItemById(componentId));
+  const getPuck = useGetPuck();
+  const { croppingId, setCroppingId } = useCanvasOverlay();
   const barRef = useRef<HTMLDivElement | null>(null);
   const [placeBelow, setPlaceBelow] = useState(false);
 
@@ -66,13 +66,19 @@ function FloatingToolbarInner({
     if (!parent) return;
     const rect = parent.getBoundingClientRect();
     setPlaceBelow(rect.top < 54);
-  }, [componentId, appState.data]);
+  }, [componentId]);
 
-  const item = getItemById(componentId);
+  const { appState, dispatch, getItemById, getSelectorForId, getParentById } = getPuck();
   const selector = getSelectorForId(componentId);
+  const parent = getParentById(componentId);
   if (!item) return null;
 
+  const isFreeformChild =
+    parent?.type === "FreeformFrame" || parent?.type === "GroupBlock";
   const props = (item.props ?? {}) as Record<string, unknown>;
+  const frame = (props.frame as ElementFrame | undefined) ?? {};
+  const layer = (props.layer as ElementLayerMeta | undefined) ?? {};
+  const isLocked = Boolean(layer.locked);
   const visualStyle = ((props.visualStyle as Record<string, unknown>) ?? {}) as Record<
     string,
     unknown
@@ -240,7 +246,7 @@ function FloatingToolbarInner({
       style={{
         position: "absolute",
         left: 0,
-        ...(placeBelow ? { top: "calc(100% + 6px)" } : { top: -44 }),
+        ...(placeBelow ? { top: "calc(100% + 34px)" } : { top: -44 }),
         zIndex: 60,
         pointerEvents: "auto",
       }}
@@ -261,9 +267,9 @@ function FloatingToolbarInner({
               }
               className="p-1 text-slate-300 hover:text-white"
             >
-              <Minus className="h-3 w-3" />
+              <BsIcon name="dash" className="h-3.5 w-3.5" />
             </button>
-            <span className="min-w-[28px] text-center font-mono text-[10px] text-slate-200">
+            <span className="min-w-[26px] text-center font-mono text-[10px] text-slate-200">
               {currentFontSize}
             </span>
             <button
@@ -274,7 +280,7 @@ function FloatingToolbarInner({
               }
               className="p-1 text-slate-300 hover:text-white"
             >
-              <Plus className="h-3 w-3" />
+              <BsIcon name="plus" className="h-3.5 w-3.5" />
             </button>
           </div>
 
@@ -299,11 +305,13 @@ function FloatingToolbarInner({
 
       {ALIGN_TYPES.has(componentType) && (
         <div className="flex items-center rounded-lg border border-slate-700 bg-slate-800/90 p-0.5">
-          {[
-            { value: "left", Icon: AlignLeft, title: "Căn trái" },
-            { value: "center", Icon: AlignCenter, title: "Căn giữa" },
-            { value: "right", Icon: AlignRight, title: "Căn phải" },
-          ].map(({ value, Icon, title }) => (
+          {(
+            [
+              { value: "left", icon: "text-left", title: "Căn trái" },
+              { value: "center", icon: "text-center", title: "Căn giữa" },
+              { value: "right", icon: "text-right", title: "Căn phải" },
+            ] as Array<{ value: string; icon: BsIconName; title: string }>
+          ).map(({ value, icon, title }) => (
             <button
               key={value}
               type="button"
@@ -315,7 +323,7 @@ function FloatingToolbarInner({
                   : "text-slate-300 hover:text-white"
               }`}
             >
-              <Icon className="h-3 w-3" />
+              <BsIcon name={icon} className="h-3 w-3" />
             </button>
           ))}
         </div>
@@ -355,28 +363,47 @@ function FloatingToolbarInner({
           </button>
         )}
 
-      {componentType === "ImageBlock" && (
-        <div className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5">
-          {[
-            { value: "flow", label: "Dòng" },
-            { value: "front", label: "Nổi" },
-            { value: "behind", label: "Dưới" },
-            { value: "background", label: "Nền" },
-          ].map((m) => (
-            <button
-              key={m.value}
-              type="button"
-              onClick={() => updateProps({ layerMode: m.value })}
-              className={`rounded px-1.5 py-0.5 text-[10px] ${
-                (props.layerMode ?? "flow") === m.value
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-300 hover:text-white"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
+      {componentType === "ImageBlock" && !isLocked && (
+        <>
+          <button
+            type="button"
+            onClick={() =>
+              setCroppingId(croppingId === componentId ? null : componentId)
+            }
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-semibold ${
+              croppingId === componentId
+                ? "bg-emerald-600 text-white"
+                : "border border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+            }`}
+            title="Cắt và căn vị trí ảnh trong khung"
+          >
+            <BsIcon name="crop" className="h-3 w-3" />
+            Cắt ảnh
+          </button>
+          {!isFreeformChild && (
+            <div className="flex items-center gap-0.5 rounded-lg border border-slate-700 bg-slate-800/90 p-0.5">
+              {[
+                { value: "flow", label: "Dòng" },
+                { value: "front", label: "Nổi" },
+                { value: "behind", label: "Dưới" },
+                { value: "background", label: "Nền" },
+              ].map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  onClick={() => updateProps({ layerMode: m.value })}
+                  className={`rounded px-1.5 py-0.5 text-[10px] ${
+                    (props.layerMode ?? "flow") === m.value
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </>
       )}
 
       {neighborCandidate && typeof props.src === "string" && (
@@ -386,7 +413,7 @@ function FloatingToolbarInner({
           title="Chuyển ảnh này thành ảnh nền cho khối kế cận và bỏ lớp ảnh thừa"
           className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-emerald-500"
         >
-          <ImageIcon className="h-3 w-3" />
+          <BsIcon name="image" className="h-3 w-3" />
           Làm nền khối kế
         </button>
       )}
@@ -397,7 +424,7 @@ function FloatingToolbarInner({
           onClick={handleAddHeaderButton}
           className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2 py-0.5 text-[11px] font-semibold text-white hover:bg-blue-500"
         >
-          <Plus className="h-3 w-3" />
+          <BsIcon name="plus-lg" className="h-3 w-3" />
           Thêm nút
         </button>
       )}
@@ -409,7 +436,7 @@ function FloatingToolbarInner({
           className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
           title="Đổi tỉ lệ chia cột"
         >
-          <Columns2 className="h-3 w-3 text-blue-300" />
+          <BsIcon name="columns" className="h-3 w-3 text-blue-300" />
           {typeof props.layoutRatio === "string" ? props.layoutRatio : "50-50"}
         </button>
       )}
@@ -421,17 +448,47 @@ function FloatingToolbarInner({
           className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
           title="Đổi hướng Ngang/Dọc"
         >
-          <Rows3 className="h-3 w-3 text-blue-300" />
+          <BsIcon name="layout-wtf" className="h-3 w-3 text-blue-300" />
           {props.direction === "column" ? "Dọc" : "Ngang"}
         </button>
       )}
 
       {selector && (
         <div className="ml-0.5 flex items-center gap-0.5 border-l border-slate-700 pl-1">
+          <button
+            type="button"
+            title="Xoay nhanh +15° (nhấn Shift khi kéo tay nắm để xoay chính xác)"
+            onClick={() => {
+              const curr = typeof frame.rotate === "number" ? frame.rotate : 0;
+              updateProps({
+                frame: { ...frame, rotate: (curr + 15) % 360 },
+              });
+            }}
+            className="inline-flex items-center gap-0.5 rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+          >
+            <BsIcon name="arrow-clockwise" className="h-3 w-3" />
+            {typeof frame.rotate === "number" && frame.rotate !== 0 && (
+              <span className="text-[9px] font-mono">{frame.rotate}°</span>
+            )}
+          </button>
+          <button
+            type="button"
+            title={isLocked ? "Mở khóa lớp" : "Khóa lớp"}
+            onClick={() =>
+              updateProps({ layer: { ...layer, locked: !isLocked } })
+            }
+            className={`rounded p-1 ${
+              isLocked
+                ? "bg-amber-500/20 text-amber-300"
+                : "text-slate-300 hover:bg-slate-800 hover:text-white"
+            }`}
+          >
+            <BsIcon name={isLocked ? "lock" : "unlock"} className="h-3 w-3" />
+          </button>
           {selector.index > 0 && (
             <button
               type="button"
-              title="Di chuyển lên"
+              title={isFreeformChild ? "Đưa xuống lớp dưới" : "Di chuyển lên"}
               onClick={() =>
                 dispatch({
                   type: "reorder",
@@ -442,13 +499,13 @@ function FloatingToolbarInner({
               }
               className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
             >
-              <ArrowUp className="h-3 w-3" />
+              <BsIcon name="arrow-up" className="h-3 w-3" />
             </button>
           )}
           {selector.index < totalInZone - 1 && (
             <button
               type="button"
-              title="Di chuyển xuống"
+              title={isFreeformChild ? "Đưa lên lớp trên" : "Di chuyển xuống"}
               onClick={() =>
                 dispatch({
                   type: "reorder",
@@ -459,37 +516,54 @@ function FloatingToolbarInner({
               }
               className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
             >
-              <ArrowDown className="h-3 w-3" />
+              <BsIcon name="arrow-down" className="h-3 w-3" />
             </button>
           )}
           <button
             type="button"
-            title="Nhân đôi"
+            title="Mở bảng thuộc tính bên phải"
             onClick={() =>
               dispatch({
-                type: "duplicate",
-                sourceIndex: selector.index,
-                sourceZone: selector.zone,
+                type: "setUi",
+                ui: { rightSideBarVisible: true },
               })
             }
             className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
           >
-            <Copy className="h-3 w-3" />
+            <BsIcon name="sliders" className="h-3 w-3" />
           </button>
-          <button
-            type="button"
-            title="Xóa khối"
-            onClick={() =>
-              dispatch({
-                type: "remove",
-                index: selector.index,
-                zone: selector.zone,
-              })
-            }
-            className="rounded p-1 text-rose-400 hover:bg-rose-950/60 hover:text-rose-300"
-          >
-            <Trash2 className="h-3 w-3" />
-          </button>
+          {!isLocked && (
+            <>
+              <button
+                type="button"
+                title="Nhân đôi"
+                onClick={() =>
+                  dispatch({
+                    type: "duplicate",
+                    sourceIndex: selector.index,
+                    sourceZone: selector.zone,
+                  })
+                }
+                className="rounded p-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+              >
+                <BsIcon name="copy" className="h-3 w-3" />
+              </button>
+              <button
+                type="button"
+                title="Xóa khối"
+                onClick={() =>
+                  dispatch({
+                    type: "remove",
+                    index: selector.index,
+                    zone: selector.zone,
+                  })
+                }
+                className="rounded p-1 text-rose-400 hover:bg-rose-950/60 hover:text-rose-300"
+              >
+                <BsIcon name="trash" className="h-3 w-3" />
+              </button>
+            </>
+          )}
         </div>
       )}
     </div>
@@ -502,14 +576,25 @@ export function FloatingComponentOverlay({
   componentId,
   componentType,
 }: ComponentOverlayProps) {
+  const { croppingId } = useCanvasOverlay();
+
   return (
     <>
       {children}
       {isSelected && (
-        <FloatingToolbarInner
-          componentId={componentId}
-          componentType={componentType}
-        />
+        <>
+          <TransformHandles
+            componentId={componentId}
+            componentType={componentType}
+          />
+          {croppingId === componentId && (
+            <ImageCropMode componentId={componentId} />
+          )}
+          <FloatingToolbarInner
+            componentId={componentId}
+            componentType={componentType}
+          />
+        </>
       )}
     </>
   );

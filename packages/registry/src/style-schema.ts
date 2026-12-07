@@ -10,12 +10,32 @@ export const GOOGLE_FONT_OPTIONS = [
   { label: "Space Grotesk", value: "Space Grotesk" },
 ] as const;
 
+export const FrameSchema = z.object({
+  x: z.number().min(-2000).max(5000).optional(),
+  y: z.number().min(-2000).max(10000).optional(),
+  w: z.number().min(16).max(3000).optional(),
+  h: z.number().min(16).max(5000).optional(),
+  rotate: z.number().min(-360).max(360).optional(),
+  lockRatio: z.boolean().optional(),
+});
+
+export type ElementFrame = z.infer<typeof FrameSchema>;
+
+export const LayerMetaSchema = z.object({
+  name: z.string().max(80).optional(),
+  hidden: z.boolean().optional(),
+  locked: z.boolean().optional(),
+});
+
+export type ElementLayerMeta = z.infer<typeof LayerMetaSchema>;
+
 export const ElementVisualStyleSchema = z.object({
   // Typography
   fontFamily: z.string().max(80).optional(),
   fontSize: z.number().min(10).max(120).optional(),
   fontWeight: z.enum(["400", "500", "600", "700", "800"]).optional(),
   lineHeight: z.number().min(0.9).max(2.6).optional(),
+  letterSpacing: z.number().min(-5).max(24).optional(),
   textAlign: z.enum(["left", "center", "right"]).optional(),
   textColor: z.string().max(60).optional(),
 
@@ -28,7 +48,13 @@ export const ElementVisualStyleSchema = z.object({
   borderColor: z.string().max(60).optional(),
   borderWidth: z.number().min(0).max(16).optional(),
   borderRadius: z.number().min(0).max(9999).optional(),
+  radiusTL: z.number().min(0).max(9999).optional(),
+  radiusTR: z.number().min(0).max(9999).optional(),
+  radiusBR: z.number().min(0).max(9999).optional(),
+  radiusBL: z.number().min(0).max(9999).optional(),
+  radiusLinked: z.boolean().optional(),
   shadow: z.enum(["none", "sm", "md", "lg"]).optional(),
+  opacity: z.number().min(0).max(100).optional(),
 
   // Spacing
   paddingTop: z.number().min(0).max(200).optional(),
@@ -87,6 +113,34 @@ function sanitizeColor(value?: string): string | null {
   return null;
 }
 
+export function resolveCornerRadiusCss(
+  style?: ElementVisualStyle
+): string | undefined {
+  if (!style) return undefined;
+  const hasIndividual =
+    typeof style.radiusTL === "number" ||
+    typeof style.radiusTR === "number" ||
+    typeof style.radiusBR === "number" ||
+    typeof style.radiusBL === "number";
+
+  if (hasIndividual) {
+    const fallback = style.borderRadius ?? 0;
+    const tl = style.radiusTL ?? fallback;
+    const tr = style.radiusTR ?? fallback;
+    const br = style.radiusBR ?? fallback;
+    const bl = style.radiusBL ?? fallback;
+    if (tl === tr && tr === br && br === bl) {
+      return `${tl}px`;
+    }
+    return `${tl}px ${tr}px ${br}px ${bl}px`;
+  }
+
+  if (typeof style.borderRadius === "number") {
+    return `${style.borderRadius}px`;
+  }
+  return undefined;
+}
+
 function styleToCssDecls(style?: ElementVisualStyle): string[] {
   if (!style) return [];
   const decls: string[] = [];
@@ -104,6 +158,9 @@ function styleToCssDecls(style?: ElementVisualStyle): string[] {
   }
   if (typeof style.lineHeight === "number") {
     decls.push(`line-height: ${style.lineHeight};`);
+  }
+  if (typeof style.letterSpacing === "number") {
+    decls.push(`letter-spacing: ${style.letterSpacing}px;`);
   }
   if (style.textAlign) {
     decls.push(`text-align: ${style.textAlign};`);
@@ -143,11 +200,16 @@ function styleToCssDecls(style?: ElementVisualStyle): string[] {
       decls.push(`border-width: 0px;`);
     }
   }
-  if (typeof style.borderRadius === "number") {
-    decls.push(`border-radius: ${style.borderRadius}px;`);
+  const radiusCss = resolveCornerRadiusCss(style);
+  if (radiusCss) {
+    decls.push(`border-radius: ${radiusCss};`);
   }
   if (style.shadow && SHADOW_MAP[style.shadow]) {
     decls.push(`box-shadow: ${SHADOW_MAP[style.shadow]};`);
+  }
+  if (typeof style.opacity === "number") {
+    const op = Math.max(0, Math.min(1, style.opacity / 100));
+    decls.push(`opacity: ${op};`);
   }
   if (typeof style.paddingTop === "number") {
     decls.push(`padding-top: ${style.paddingTop}px;`);
@@ -188,6 +250,9 @@ export function getElementStyleObject(
   if (typeof base.fontSize === "number") out.fontSize = `${base.fontSize}px`;
   if (base.fontWeight) out.fontWeight = base.fontWeight;
   if (typeof base.lineHeight === "number") out.lineHeight = base.lineHeight;
+  if (typeof base.letterSpacing === "number") {
+    out.letterSpacing = `${base.letterSpacing}px`;
+  }
   if (base.textAlign) out.textAlign = base.textAlign;
 
   const tc = sanitizeColor(base.textColor);
@@ -220,11 +285,15 @@ export function getElementStyleObject(
       out.borderWidth = "0px";
     }
   }
-  if (typeof base.borderRadius === "number") {
-    out.borderRadius = `${base.borderRadius}px`;
+  const radiusCss = resolveCornerRadiusCss(base);
+  if (radiusCss) {
+    out.borderRadius = radiusCss;
   }
   if (base.shadow && SHADOW_MAP[base.shadow]) {
     out.boxShadow = SHADOW_MAP[base.shadow]!;
+  }
+  if (typeof base.opacity === "number") {
+    out.opacity = Math.max(0, Math.min(1, base.opacity / 100));
   }
   if (typeof base.paddingTop === "number") {
     out.paddingTop = `${base.paddingTop}px`;
@@ -247,6 +316,117 @@ export function getElementStyleObject(
   }
 
   return out;
+}
+
+export function getBoxLayoutStyle(opts: {
+  frame?: ElementFrame;
+  layer?: ElementLayerMeta;
+  isFreeformChild?: boolean;
+  zIndex?: number;
+  isEditing?: boolean;
+}): Record<string, string | number> {
+  const { frame, layer, isFreeformChild, zIndex, isEditing } = opts;
+  const out: Record<string, string | number> = {};
+
+  if (layer?.hidden) {
+    out.display = "none";
+    return out;
+  }
+
+  if (isEditing && layer?.locked) {
+    out.pointerEvents = "none";
+  }
+
+  if (isFreeformChild) {
+    out.position = "absolute";
+    out.left = `${frame?.x ?? 24}px`;
+    out.top = `${frame?.y ?? 24}px`;
+    out.width = `${frame?.w ?? 260}px`;
+    if (typeof frame?.h === "number") {
+      out.height = `${frame.h}px`;
+    }
+    out.maxWidth = "none";
+    out.margin = 0;
+    if (typeof zIndex === "number") {
+      out.zIndex = zIndex;
+    }
+  } else {
+    if (typeof frame?.w === "number") {
+      out.width = `${frame.w}px`;
+      out.maxWidth = "100%";
+    }
+    if (typeof frame?.h === "number") {
+      out.height = `${frame.h}px`;
+    }
+  }
+
+  if (typeof frame?.rotate === "number" && frame.rotate !== 0) {
+    out.transform = `rotate(${frame.rotate}deg)`;
+    out.transformOrigin = "center center";
+  }
+
+  return out;
+}
+
+export function compileFrameCss(opts: {
+  elementId: string;
+  frame?: ElementFrame;
+  layer?: ElementLayerMeta;
+  isFreeformChild?: boolean;
+  keepFreeformOnMobile?: boolean;
+  zIndex?: number;
+}): string {
+  const safeId = opts.elementId.replace(/[^a-zA-Z0-9_-]/g, "");
+  if (!safeId) return "";
+  const decls: string[] = [];
+
+  if (opts.layer?.hidden) {
+    decls.push("display: none !important;");
+  }
+
+  if (opts.isFreeformChild) {
+    decls.push(
+      "position: absolute;",
+      `left: ${opts.frame?.x ?? 24}px;`,
+      `top: ${opts.frame?.y ?? 24}px;`,
+      `width: ${opts.frame?.w ?? 260}px;`,
+      "max-width: none;",
+      "margin: 0;"
+    );
+    if (typeof opts.frame?.h === "number") {
+      decls.push(`height: ${opts.frame.h}px;`);
+    }
+    if (typeof opts.zIndex === "number") {
+      decls.push(`z-index: ${opts.zIndex};`);
+    }
+  } else {
+    if (typeof opts.frame?.w === "number") {
+      decls.push(`width: ${opts.frame.w}px;`, "max-width: 100%;");
+    }
+    if (typeof opts.frame?.h === "number") {
+      decls.push(`height: ${opts.frame.h}px;`);
+    }
+  }
+
+  if (typeof opts.frame?.rotate === "number" && opts.frame.rotate !== 0) {
+    decls.push(
+      `transform: rotate(${opts.frame.rotate}deg);`,
+      "transform-origin: center center;"
+    );
+  }
+
+  const rules: string[] = [];
+  if (decls.length > 0) {
+    rules.push(`#${safeId} { ${decls.join(" ")} }`);
+  }
+
+  if (opts.isFreeformChild && !opts.keepFreeformOnMobile && !opts.layer?.hidden) {
+    rules.push(
+      `@media (max-width: 767px) { #${safeId} { position: relative !important; left: auto !important; top: auto !important; width: 100% !important; max-width: 100% !important; height: auto !important; margin-bottom: 12px !important; } }`
+    );
+  }
+
+  return rules.join("\n");
 }
 
 export function compileResponsiveStyleCss(

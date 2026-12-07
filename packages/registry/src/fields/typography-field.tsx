@@ -133,6 +133,47 @@ export function createTypographyField(
             </div>
           </div>
 
+          {/* Line height & Letter spacing */}
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="mb-1 flex justify-between text-[11px] text-slate-600">
+                <span>Cao dòng</span>
+                <span className="font-mono">
+                  {style.lineHeight ?? "Auto"}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0.9}
+                max={2.4}
+                step={0.05}
+                value={style.lineHeight ?? 1.4}
+                onChange={(e) => patch({ lineHeight: Number(e.target.value) })}
+                className="w-full accent-[#4f75ff]"
+              />
+            </div>
+
+            <div>
+              <div className="mb-1 flex justify-between text-[11px] text-slate-600">
+                <span>Giãn chữ (px)</span>
+                <span className="font-mono">
+                  {style.letterSpacing ?? 0}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-2}
+                max={14}
+                step={0.5}
+                value={style.letterSpacing ?? 0}
+                onChange={(e) =>
+                  patch({ letterSpacing: Number(e.target.value) })
+                }
+                className="w-full accent-[#4f75ff]"
+              />
+            </div>
+          </div>
+
           {/* Text Color */}
           <ColorSwatchPicker
             label="Màu chữ"

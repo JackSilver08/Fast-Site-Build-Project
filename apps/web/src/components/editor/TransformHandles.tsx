@@ -592,16 +592,16 @@ export const TransformHandles = memo(function TransformHandles({
         }}
       />
 
-      {/* Selection surface for every element; freeform elements also support direct dragging. */}
-      {!inlineEditing && (
+      {/* Freeform drag surface. Structured layout elements retain normal browser flow behavior. */}
+      {isFreeformChild && !inlineEditing && (
         <div
           onPointerDown={handleBodyMovePointerDown}
           onDoubleClick={handleSurfaceDoubleClick}
-          title={isFreeformChild ? "Kéo để di chuyển tự do • Nhấp đúp để sửa" : "Chọn đối tượng • Kéo tay nắm để đổi kích thước"}
+          title="Kéo để di chuyển tự do • Nhấp đúp để sửa"
           style={{
             position: "absolute",
             inset: 0,
-            cursor: isFreeformChild ? "move" : "default",
+            cursor: "move",
             pointerEvents: "auto",
           }}
         />

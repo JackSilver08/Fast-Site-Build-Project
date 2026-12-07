@@ -284,26 +284,48 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
     const current = api.getData();
     const content = Array.isArray(current.content) ? current.content as Array<{ type: string }> : [];
     const count = content.filter((item) => item.type === "ShapeBlock").length;
-    const { dispatch } = api;
+    const blockId = makeRandomId("shape");
     const destinationZone = "root:default-zone";
-    dispatch({
+    const destinationIndex = getRootInsertIndex();
+    const label = SHAPE_PRESETS.find((item) => item.shapeType === shapeType)?.label ?? "Hình khối";
+
+    // Puck's insert action creates the component from registry defaultProps.
+    // Replace it immediately with the requested shape configuration.
+    api.dispatch({
       type: "insert",
       componentType: "ShapeBlock",
       destinationZone,
-      destinationIndex: content.length,
-      props: {
-        id: makeRandomId("shape"),
-        shapeType,
-        label: SHAPE_PRESETS.find((item) => item.shapeType === shapeType)?.label ?? "Hình khối",
-        visualStyle: {
-          backgroundColor: "#dbeafe",
-          borderColor: "#3b82f6",
-          borderWidth: 1,
-          borderRadius: shapeType === "pill" ? 999 : 0,
-        },
-        frame: { x: 48 + (count % 4) * 28, y: 48 + (count % 4) * 28, w: 160, h: 120, rotate: 0 },
-      },
+      destinationIndex,
+      id: blockId,
     });
+    api.dispatch({
+      type: "replace",
+      destinationZone,
+      destinationIndex,
+      data: {
+        type: "ShapeBlock",
+        props: {
+          id: blockId,
+          shapeType,
+          label,
+          visualStyle: {
+            backgroundColor: "#dbeafe",
+            borderColor: "#3b82f6",
+            borderWidth: 1,
+            borderRadius: shapeType === "pill" ? 999 : 0,
+          },
+          frame: {
+            x: 48 + (count % 4) * 28,
+            y: 48 + (count % 4) * 28,
+            w: 160,
+            h: 120,
+            rotate: 0,
+          },
+        },
+      },
+      ui: { itemSelector: { index: destinationIndex, zone: destinationZone } },
+    });
+    focusInsertedBlock(blockId, destinationIndex, destinationZone);
   };
 
   const handleQuickInsertComponent = (componentType: string) => {

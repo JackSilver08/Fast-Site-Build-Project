@@ -142,7 +142,9 @@ test("duplicates complete subtrees with fresh ids and deletes descendants", () =
 test("detects malformed tree ownership and rejects invalid geometry", () => {
   const invalid = fixture();
   invalid.nodes.badge!.parentId = "missing";
-  assert.ok(validateCanvasDocument(invalid).some((issue) => issue.includes("inconsistent parentId")));
+  assert.ok(
+    validateCanvasDocument(invalid).some((issue) => issue.includes("inconsistent parentId"))
+  );
   assert.throws(
     () => applyCanvasOperation(fixture(), {
       type: "node.resize",
@@ -164,4 +166,35 @@ test("history supports bounded undo, redo and redo invalidation", () => {
   history = pushHistory(history, { value: 4 });
   assert.deepEqual(history.future, []);
   assert.equal(history.past.length, 1);
+});
+
+test("validator reports malformed child collections without throwing", () => {
+  const invalid = fixture();
+  invalid.nodes.badge!.childIds = null as unknown as string[];
+  const issues = validateCanvasDocument(invalid);
+  assert.ok(issues.some((issue) => issue.includes("childIds must be an array")));
+});
+
+test("locked nodes can be unlocked explicitly and protect locked descendants from deletion", () => {
+  const before = fixture();
+  const locked = applyCanvasOperation(before, {
+    type: "node.update",
+    nodeId: "heading",
+    patch: { locked: true },
+  });
+  assert.throws(
+    () => applyCanvasOperation(locked, { type: "node.delete", nodeId: "section" }),
+    CanvasOperationError
+  );
+  const unlocked = applyCanvasOperation(locked, {
+    type: "node.update",
+    nodeId: "heading",
+    patch: { locked: false },
+  });
+  assert.equal(unlocked.nodes.heading?.locked, false);
+  const deleted = applyCanvasOperation(unlocked, {
+    type: "node.delete",
+    nodeId: "section",
+  });
+  assert.equal(deleted.nodes.heading, undefined);
 });

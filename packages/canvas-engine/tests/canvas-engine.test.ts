@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  applyCanvasOperation,
+  CanvasOperationError,
+  createEmptyCanvasDocument,
+  createFlowNode,
+  createFreeformNode,
+  createHistory,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  validateCanvasDocument,
+} from "../src/index.ts";
+
+function fixture() {
+  const document = createEmptyCanvasDocument({
+    id: "page-1",
+    title: "Landing page",
+  });
+  const section = createFlowNode({
+    id: "section",
+    type: "Section",
+    containerLayout: {
+      display: "stack",
+      gap: 16,
+      padding: 24,
+      align: "stretch",
+      justify: "start",
+    },
+  });
+  const heading = createFlowNode({
+    id: "heading",
+    type: "Heading",
+    parentId: "section",
+    props: { text: "Hello" },
+  });
+  const badge = createFreeformNode({
+    id: "badge",
+    type: "Shape",
+    frame: {
+      x: 12,
+      y: 20,
+      width: 120,
+      height: 48,
+      rotation: 0,
+      zIndex: 1,
+    },
+  });
+  document.rootIds.push(section.id, badge.id);
+  document.nodes[section.id] = section;
+  document.nodes[heading.id] = heading;
+  document.nodes[badge.id] = badge;
+  section.childIds.push(heading.id);
+  return document;
+}
+
+test("validates a document with flow content and freeform overlays", () => {
+  assert.deepEqual(validateCanvasDocument(fixture()), []);
+});
+
+test("inserts a node immutably and preserves stable ids", () => {
+  const before = fixture();
+  const after = applyCanvasOperation(before, {
+    type: "node.insert",
+    node: createFlowNode({ id: "paragraph", type: "Text" }),
+    index: 1,
+  });
+  assert.deepEqual(before.rootIds, ["section", "badge"]);
+  assert.deepEqual(after.rootIds, ["section", "paragraph", "badge"]);
+  assert.equal(after.nodes.paragraph?.id, "paragraph");
+});
+
+test("moves nodes between parents and rejects moving a parent into its descendant", () => {
+  const before = fixture();
+  const moved = applyCanvasOperation(before, {
+    type: "node.move",
+    nodeId: "badge",
+    parentId: "section",
+    index: 0,
+  });
+  assert.deepEqual(moved.rootIds, ["section"]);
+  assert.deepEqual(moved.nodes.section?.childIds, ["badge", "heading"]);
+  assert.equal(moved.nodes.badge?.parentId, "section");
+  assert.throws(
+    () => applyCanvasOperation(moved, {
+      type: "node.move",
+      nodeId: "section",
+      parentId: "heading",
+      index: 0,
+    }),
+    CanvasOperationError
+  );
+});
+
+test("resizes and rotates freeform nodes only", () => {
+  const before = fixture();
+  const resized = applyCanvasOperation(before, {
+    type: "node.resize",
+    nodeId: "badge",
+    frame: { x: 40, width: 240 },
+  });
+  const rotated = applyCanvasOperation(resized, {
+    type: "node.rotate",
+    nodeId: "badge",
+    rotation: 15,
+  });
+  assert.equal(before.nodes.badge?.layout.mode, "freeform");
+  if (rotated.nodes.badge?.layout.mode === "freeform") {
+    assert.equal(rotated.nodes.badge.layout.frame.x, 40);
+    assert.equal(rotated.nodes.badge.layout.frame.width, 240);
+    assert.equal(rotated.nodes.badge.layout.frame.rotation, 15);
+  } else {
+    assert.fail("expected freeform layout");
+  }
+  assert.throws(
+    () => applyCanvasOperation(before, {
+      type: "node.resize",
+      nodeId: "heading",
+      frame: { width: 300 },
+    }),
+    CanvasOperationError
+  );
+});
+
+test("duplicates complete subtrees with fresh ids and deletes descendants", () => {
+  const duplicated = applyCanvasOperation(fixture(), {
+    type: "node.duplicate",
+    nodeId: "section",
+    idMap: { section: "section-copy", heading: "heading-copy" },
+  });
+  assert.deepEqual(duplicated.nodes["section-copy"]?.childIds, ["heading-copy"]);
+  assert.equal(duplicated.nodes["heading-copy"]?.parentId, "section-copy");
+  const deleted = applyCanvasOperation(duplicated, {
+    type: "node.delete",
+    nodeId: "section-copy",
+  });
+  assert.equal(deleted.nodes["section-copy"], undefined);
+  assert.equal(deleted.nodes["heading-copy"], undefined);
+});
+
+test("detects malformed tree ownership and rejects invalid geometry", () => {
+  const invalid = fixture();
+  invalid.nodes.badge!.parentId = "missing";
+  assert.ok(validateCanvasDocument(invalid).some((issue) => issue.includes("inconsistent parentId")));
+  assert.throws(
+    () => applyCanvasOperation(fixture(), {
+      type: "node.resize",
+      nodeId: "badge",
+      frame: { width: 0 },
+    }),
+    CanvasOperationError
+  );
+});
+
+test("history supports bounded undo, redo and redo invalidation", () => {
+  let history = createHistory({ value: 1 }, 2);
+  history = pushHistory(history, { value: 2 });
+  history = pushHistory(history, { value: 3 });
+  assert.equal(undoHistory(history).present.value, 2);
+  history = undoHistory(history);
+  assert.equal(redoHistory(history).present.value, 3);
+  history = undoHistory(history);
+  history = pushHistory(history, { value: 4 });
+  assert.deepEqual(history.future, []);
+  assert.equal(history.past.length, 1);
+});

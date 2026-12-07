@@ -58,6 +58,8 @@ function validateNode(node: CanvasNode, path: string, issues: string[]): void {
   }
   if (!Array.isArray(node.childIds)) {
     issues.push(`${path}.childIds must be an array`);
+  } else if (new Set(node.childIds).size !== node.childIds.length) {
+    issues.push(`${path}.childIds contains duplicates`);
   }
   if (typeof node.visible !== "boolean") {
     issues.push(`${path}.visible must be boolean`);
@@ -129,9 +131,9 @@ export function validateCanvasDocument(document: CanvasDocument): string[] {
   if (document.page?.contentLayout) {
     validateContainerLayout(document.page.contentLayout, "page.contentLayout", issues);
   }
-  if (!Array.isArray(document.rootIds)) {
-    issues.push("rootIds must be an array");
-  }
+
+  const rootsAreValid = Array.isArray(document.rootIds);
+  if (!rootsAreValid) issues.push("rootIds must be an array");
   if (
     !document.nodes ||
     typeof document.nodes !== "object" ||
@@ -144,19 +146,17 @@ export function validateCanvasDocument(document: CanvasDocument): string[] {
   const keys = Object.keys(document.nodes);
   for (const id of keys) {
     const node = document.nodes[id];
-    if (!node) {
-      issues.push(`nodes.${id} is missing`);
+    if (!node || typeof node !== "object") {
+      issues.push(`nodes.${id} must be a node object`);
       continue;
     }
     if (node.id !== id) {
       issues.push(`nodes.${id}.id does not match its map key`);
     }
     validateNode(node, `nodes.${id}`, issues);
-    if (new Set(node.childIds).size !== node.childIds.length) {
-      issues.push(`nodes.${id}.childIds contains duplicates`);
-    }
   }
 
+  if (!rootsAreValid) return issues;
   if (new Set(document.rootIds).size !== document.rootIds.length) {
     issues.push("rootIds contains duplicates");
   }
@@ -173,7 +173,7 @@ export function validateCanvasDocument(document: CanvasDocument): string[] {
       return;
     }
     const node = document.nodes[id];
-    if (!node) {
+    if (!node || typeof node !== "object") {
       issues.push(`referenced node ${id} does not exist`);
       return;
     }
@@ -182,7 +182,9 @@ export function validateCanvasDocument(document: CanvasDocument): string[] {
     }
     visited.add(id);
     active.add(id);
-    for (const childId of node.childIds) visit(childId, id);
+    if (Array.isArray(node.childIds)) {
+      for (const childId of node.childIds) visit(childId, id);
+    }
     active.delete(id);
   };
 

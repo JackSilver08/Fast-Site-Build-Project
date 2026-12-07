@@ -189,9 +189,9 @@ const STRUCTURE_ACTIONS: QuickInsertAction[] = [
 const SHAPE_PRESETS: Array<{ shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line"; label: string; icon: BsIconName }> = [
   { shapeType: "rectangle", label: "Hình chữ nhật", icon: "square" },
   { shapeType: "circle", label: "Hình tròn", icon: "circle" },
-  { shapeType: "pill", label: "Hình bo tròn", icon: "capsule" },
-  { shapeType: "triangle", label: "Hình tam giác", icon: "triangle" },
-  { shapeType: "line", label: "Đường thẳng", icon: "slash" },
+  { shapeType: "pill", label: "Hình bo tròn", icon: "circle" },
+  { shapeType: "triangle", label: "Hình tam giác", icon: "square" },
+  { shapeType: "line", label: "Đường thẳng", icon: "dash-lg" },
 ];
 
 const BASIC_OBJECT_ACTIONS: QuickInsertAction[] = [
@@ -284,9 +284,12 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
     const current = api.getData();
     const content = Array.isArray(current.content) ? current.content as Array<{ type: string }> : [];
     const count = content.filter((item) => item.type === "ShapeBlock").length;
-    api.dispatch({
+    const { dispatch } = api;
+    const destinationZone = "root:default-zone";
+    dispatch({
       type: "insert",
       componentType: "ShapeBlock",
+      destinationZone,
       destinationIndex: content.length,
       props: {
         id: makeRandomId("shape"),

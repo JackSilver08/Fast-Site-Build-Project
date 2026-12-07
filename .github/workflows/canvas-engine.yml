@@ -1,0 +1,39 @@
+name: Canvas Engine
+
+on:
+  push:
+    branches:
+      - main
+      - feat/canvas-engine-v2-foundation
+    paths:
+      - "packages/canvas-engine/**"
+      - ".github/workflows/canvas-engine.yml"
+      - "pnpm-lock.yaml"
+  pull_request:
+    paths:
+      - "packages/canvas-engine/**"
+      - ".github/workflows/canvas-engine.yml"
+      - "pnpm-lock.yaml"
+
+jobs:
+  canvas-engine:
+    name: Typecheck and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck Canvas Engine
+        run: pnpm --filter @builder/canvas-engine typecheck
+      - name: Test Canvas Engine
+        run: pnpm --filter @builder/canvas-engine test

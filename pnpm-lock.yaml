@@ -114,6 +114,9 @@ importers:
       '@builder/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@builder/document-engine':
+        specifier: workspace:*
+        version: link:../../packages/document-engine
       '@builder/registry':
         specifier: workspace:*
         version: link:../../packages/registry
@@ -132,6 +135,9 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
+      tailwindcss:
+        specifier: ^4.0.0
+        version: 4.3.5
     devDependencies:
       '@types/archiver':
         specifier: ^8.0.0

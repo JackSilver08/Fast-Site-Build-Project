@@ -120,6 +120,40 @@ export async function POST(req: Request) {
           root: { props: { title: "Trang chủ" } },
           content: [
             {
+              type: "HeaderNavbar",
+              props: {
+                id: "header-welcome-1",
+                brandText: displayName,
+                sticky: true,
+                themeTone: "light",
+                navItems: [
+                  {
+                    type: "NavLink",
+                    props: {
+                      id: "nav-welcome-home",
+                      label: "Trang chủ",
+                      href: "/",
+                      variant: "link",
+                      interactions: [
+                        {
+                          id: "flow-welcome-reload",
+                          trigger: "click",
+                          preventDefault: true,
+                          steps: [
+                            {
+                              id: "step-welcome-reload",
+                              type: "reload_page",
+                              params: { scrollToTop: true },
+                            },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+            {
               type: "HeroSection",
               props: {
                 id: "hero-welcome-1",

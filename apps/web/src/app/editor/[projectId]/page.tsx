@@ -1,8 +1,11 @@
 import { redirect } from "next/navigation";
 import type { Data } from "@puckeditor/core";
-import { and, db, desc, documents, eq, projects } from "@builder/db";
+import { and, asc, db, desc, documents, eq, pages, projects } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
-import { BuilderWorkspace } from "@/components/BuilderWorkspace";
+import {
+  BuilderWorkspace,
+  type WorkspacePageItem,
+} from "@/components/BuilderWorkspace";
 
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -43,22 +46,60 @@ export default async function EditorPage({
     redirect("/");
   }
 
-  const [doc] = await db
-    .select()
-    .from(documents)
-    .where(eq(documents.projectId, project.id))
-    .orderBy(desc(documents.updatedAt));
+  const pageRows = await db
+    .select({
+      id: pages.id,
+      route: pages.route,
+      title: pages.title,
+      isHome: pages.isHome,
+      documentId: pages.documentId,
+      version: documents.version,
+      dataJson: documents.dataJson,
+    })
+    .from(pages)
+    .innerJoin(documents, eq(pages.documentId, documents.id))
+    .where(eq(pages.projectId, project.id))
+    .orderBy(asc(pages.createdAt));
 
-  if (!doc) {
-    redirect("/");
+  let initialPages: WorkspacePageItem[] = pageRows.map((row) => ({
+    id: row.id,
+    route: row.route,
+    title: row.title,
+    isHome: row.isHome,
+    documentId: row.documentId,
+    version: row.version,
+    dataJson: row.dataJson as unknown as Data,
+  }));
+
+  if (initialPages.length === 0) {
+    const [doc] = await db
+      .select()
+      .from(documents)
+      .where(eq(documents.projectId, project.id))
+      .orderBy(desc(documents.updatedAt));
+
+    if (!doc) {
+      redirect("/");
+    }
+
+    initialPages = [
+      {
+        id: "default-home",
+        route: "/",
+        title: "Trang chủ",
+        isHome: true,
+        documentId: doc.id,
+        version: doc.version,
+        dataJson: doc.dataJson as unknown as Data,
+      },
+    ];
   }
 
   return (
     <BuilderWorkspace
       projectId={project.id}
       projectName={project.name}
-      documentId={doc.id}
-      initialData={doc.dataJson as unknown as Data}
+      initialPages={initialPages}
     />
   );
 }

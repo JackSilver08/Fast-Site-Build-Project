@@ -23,6 +23,78 @@ const CreateProjectSchema = z.object({
   promptHint: z.string().trim().max(400).optional(),
 });
 
+function buildDefaultHeader(brandText: string) {
+  return {
+    type: "HeaderNavbar",
+    props: {
+      id: "header-main-1",
+      brandText,
+      sticky: true,
+      themeTone: "light",
+      navItems: [
+        {
+          type: "NavLink",
+          props: {
+            id: "nav-home-1",
+            label: "Trang chủ",
+            href: "/",
+            variant: "link",
+            interactions: [
+              {
+                id: "flow-home-reload-1",
+                trigger: "click",
+                preventDefault: true,
+                steps: [
+                  {
+                    id: "step-reload-1",
+                    type: "reload_page",
+                    params: { scrollToTop: true },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        {
+          type: "NavLink",
+          props: {
+            id: "nav-contact-1",
+            label: "Liên hệ",
+            href: "#contact",
+            variant: "pill",
+            interactions: [
+              {
+                id: "flow-contact-scroll-1",
+                trigger: "click",
+                preventDefault: true,
+                steps: [
+                  {
+                    id: "step-scroll-1",
+                    type: "scroll_to",
+                    params: { targetElementId: "contact", behavior: "smooth" },
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+  };
+}
+
+function buildDefaultFooter(brandName: string) {
+  return {
+    type: "Footer",
+    props: {
+      id: "footer-main-1",
+      brandName,
+      copyright: `© 2026 ${brandName}. Built with AI Website Builder.`,
+      links: [],
+    },
+  };
+}
+
 function buildTemplateDocument(
   name: string,
   template: "blank" | "landing" | "portfolio" | "business",
@@ -40,6 +112,7 @@ function buildTemplateDocument(
     return {
       root: { props: { title: name } },
       content: [
+        buildDefaultHeader(name),
         {
           type: "HeroSection",
           props: {
@@ -49,7 +122,7 @@ function buildTemplateDocument(
               promptHint ||
               "Không gian giới thiệu cá nhân, dự án nổi bật và kỹ năng sáng tạo.",
             ctaText: "Xem dự án",
-            ctaHref: "#features",
+            ctaHref: "#features-portfolio-1",
             alignment: "center",
           },
         },
@@ -86,6 +159,7 @@ function buildTemplateDocument(
             endpointUrl: "",
           },
         },
+        buildDefaultFooter(name),
       ],
       zones: {},
     };
@@ -95,6 +169,7 @@ function buildTemplateDocument(
     return {
       root: { props: { title: name } },
       content: [
+        buildDefaultHeader(name),
         {
           type: "HeroSection",
           props: {
@@ -141,6 +216,7 @@ function buildTemplateDocument(
             endpointUrl: "",
           },
         },
+        buildDefaultFooter(name),
       ],
       zones: {},
     };
@@ -150,6 +226,7 @@ function buildTemplateDocument(
   return {
     root: { props: { title: name } },
     content: [
+      buildDefaultHeader(name),
       {
         type: "HeroSection",
         props: {
@@ -193,6 +270,7 @@ function buildTemplateDocument(
           endpointUrl: "",
         },
       },
+      buildDefaultFooter(name),
     ],
     zones: {},
   };

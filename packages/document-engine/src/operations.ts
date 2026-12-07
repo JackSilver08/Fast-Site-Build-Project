@@ -5,6 +5,8 @@ export const ActorSchema = z.enum(["user", "ai_agent", "system"]);
 export const AddElementPayloadSchema = z.object({
   component_type: z.string().min(1),
   props: z.record(z.unknown()),
+  parent_id: z.string().min(1).optional(),
+  slot_name: z.string().min(1).optional(),
   position: z.number().int().min(0).optional(),
 });
 
@@ -15,6 +17,8 @@ export const UpdateElementPayloadSchema = z.object({
 
 export const MoveElementPayloadSchema = z.object({
   element_id: z.string().min(1),
+  new_parent_id: z.string().min(1).optional(),
+  slot_name: z.string().min(1).optional(),
   position: z.number().int().min(0),
 });
 

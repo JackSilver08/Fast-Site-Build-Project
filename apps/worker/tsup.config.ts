@@ -4,7 +4,7 @@ export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
   clean: true,
-  noExternal: ["@builder/db", "@builder/registry"],
+  noExternal: ["@builder/db", "@builder/document-engine", "@builder/registry"],
   external: [
     "archiver",
     "bullmq",
@@ -12,6 +12,7 @@ export default defineConfig({
     "postgres",
     "react",
     "react-dom",
+    "tailwindcss",
     "@aws-sdk/client-s3",
   ],
 });

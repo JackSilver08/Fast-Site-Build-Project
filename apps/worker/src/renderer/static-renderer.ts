@@ -1,72 +1,121 @@
+import fs from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import {
+  compileFlowsToVanillaJs,
+  compileProjectCss,
+  compileProjectHtmlPages,
+  type CompiledHtmlFile,
+  type PageCodegenInput,
+  type TailwindCompileFn,
+} from "@builder/document-engine";
 import {
   PuckRender,
   puckConfig,
   type CanonicalPuckData,
-} from "@builder/registry";
+  type ThemeTokens,
+} from "@builder/registry/puck";
 
-export interface StaticPageRenderResult {
-  html: string;
+const require = createRequire(import.meta.url);
+
+function resolveTailwindPackageDir(): string | null {
+  try {
+    return path.dirname(require.resolve("tailwindcss/package.json"));
+  } catch {
+    const webTwPkg = path.resolve(
+      process.cwd(),
+      "../../apps/web/node_modules/tailwindcss/package.json"
+    );
+    if (fs.existsSync(webTwPkg)) {
+      return path.dirname(webTwPkg);
+    }
+    return null;
+  }
+}
+
+async function loadTailwindCompiler(): Promise<TailwindCompileFn | undefined> {
+  const twDir = resolveTailwindPackageDir();
+  if (!twDir) return undefined;
+
+  const twLibUrl = pathToFileURL(path.join(twDir, "dist/lib.mjs")).href;
+  const twMod = (await import(twLibUrl)) as {
+    compile: (
+      css: string,
+      opts: {
+        loadStylesheet: (
+          id: string,
+          base: string
+        ) => Promise<{ path: string; base: string; content: string }>;
+      }
+    ) => Promise<{ build: (candidates: string[]) => string }>;
+  };
+
+  return async () =>
+    twMod.compile('@import "tailwindcss";', {
+      loadStylesheet: async (id: string, base: string) => {
+        if (id === "tailwindcss") {
+          const indexCss = path.join(twDir, "index.css");
+          return {
+            path: indexCss,
+            base: twDir,
+            content: fs.readFileSync(indexCss, "utf8"),
+          };
+        }
+        const resolved = path.resolve(base, id);
+        return {
+          path: resolved,
+          base: path.dirname(resolved),
+          content: fs.readFileSync(resolved, "utf8"),
+        };
+      },
+    });
+}
+
+export interface CompiledStaticSite {
+  htmlFiles: CompiledHtmlFile[];
+  css: string;
+  js: string;
   hasUnconfiguredForm: boolean;
 }
 
-export function renderStaticPageHtml(
-  pageTitle: string,
-  data: CanonicalPuckData
-): StaticPageRenderResult {
-  const markup = renderToStaticMarkup(
-    React.createElement(PuckRender, {
-      config: puckConfig,
-      data,
-    })
+export async function renderFullStaticSite(params: {
+  pages: PageCodegenInput[];
+  theme?: Partial<ThemeTokens>;
+}): Promise<CompiledStaticSite> {
+  const { pages, theme } = params;
+
+  const htmlFiles = compileProjectHtmlPages({
+    pages,
+    renderPageMarkup: (data: CanonicalPuckData) =>
+      renderToStaticMarkup(
+        React.createElement(PuckRender, {
+          config: puckConfig,
+          data,
+        })
+      ),
+  });
+
+  const tailwindCompile = await loadTailwindCompiler();
+  const css = await compileProjectCss({
+    htmlDocuments: htmlFiles.map((f: CompiledHtmlFile) => f.html),
+    pages,
+    theme,
+    tailwindBaseDir: process.cwd(),
+    tailwindCompile,
+  });
+
+  const js = compileFlowsToVanillaJs(pages);
+  const hasUnconfiguredForm = htmlFiles.some(
+    (f: CompiledHtmlFile) => f.hasUnconfiguredForm
   );
 
-  const hasUnconfiguredForm = markup.includes('data-has-endpoint="false"');
-
-  const html = `<!DOCTYPE html>
-<html lang="vi">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(pageTitle)}</title>
-  <link rel="stylesheet" href="css/style.css" />
-</head>
-<body>
-  ${markup}
-  <script src="js/main.js"></script>
-</body>
-</html>`;
-
-  return { html, hasUnconfiguredForm };
-}
-
-export function buildDefaultCssBundle(): string {
-  return `/* Generated base stylesheet for static export */
-*, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; font-family: Inter, system-ui, -apple-system, sans-serif; line-height: 1.5; color: #0f172a; background: #ffffff; }
-img { max-width: 100%; height: auto; }
-`;
-}
-
-export function buildDefaultJsRuntime(): string {
-  return `// Lightweight client runtime for exported interactive components
-document.addEventListener("DOMContentLoaded", function () {
-  var forms = document.querySelectorAll('form[data-has-endpoint="false"]');
-  forms.forEach(function (form) {
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
-      alert("Form nay chua duoc cau hinh endpoint nhan du lieu.");
-    });
-  });
-});
-`;
-}
-
-function escapeHtml(str: string): string {
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+  return {
+    htmlFiles,
+    css,
+    js,
+    hasUnconfiguredForm,
+  };
 }

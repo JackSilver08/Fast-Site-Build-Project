@@ -37,7 +37,7 @@ if (-not (Get-Command "pnpm" -ErrorAction SilentlyContinue)) {
 }
 
 # 3. Install dependencies if node_modules missing
-if (-not (Test-Path "node_modules") -or -not (Test-Path "apps/web/node_modules")) {
+if (-not (Test-Path "node_modules") -or -not (Test-Path "apps/web/node_modules") -or -not (Test-Path "apps/web/node_modules/three") -or -not (Test-Path "apps/worker/node_modules/@builder/document-engine") -or -not (Test-Path "apps/worker/node_modules/tailwindcss")) {
     Write-Host "[3/6] Dang cai dat dependencies (pnpm install)..." -ForegroundColor Yellow
     pnpm install
     if ($LASTEXITCODE -ne 0) {

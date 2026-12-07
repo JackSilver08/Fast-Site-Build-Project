@@ -7,13 +7,20 @@ import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { Archiver } from "archiver";
 import { Worker } from "bullmq";
 import IORedis from "ioredis";
-import { and, db, documentVersions, exportJobs, eq } from "@builder/db";
-import type { CanonicalPuckData } from "@builder/registry";
 import {
-  buildDefaultCssBundle,
-  buildDefaultJsRuntime,
-  renderStaticPageHtml,
-} from "./renderer/static-renderer";
+  and,
+  asc,
+  db,
+  documents,
+  documentVersions,
+  exportJobs,
+  pages,
+  projects,
+  eq,
+} from "@builder/db";
+import type { PageCodegenInput } from "@builder/document-engine";
+import type { CanonicalPuckData, ThemeTokens } from "@builder/registry";
+import { renderFullStaticSite } from "./renderer/static-renderer";
 import { sanitizeZipPath } from "./security/ssrf";
 
 const envPath = [
@@ -109,7 +116,12 @@ const worker = new Worker<ExportJobPayload>(
     try {
       await setJobStatus(exportJobId, "PROCESSING");
 
-      const [snapshot] = await db
+      const [project] = await db
+        .select()
+        .from(projects)
+        .where(eq(projects.id, projectId));
+
+      const [pinnedSnapshot] = await db
         .select()
         .from(documentVersions)
         .where(
@@ -119,18 +131,51 @@ const worker = new Worker<ExportJobPayload>(
           )
         );
 
-      if (!snapshot) {
+      if (!pinnedSnapshot) {
         throw new Error(
           `Pinned snapshot missing for document ${documentId} v${documentVersion}`
         );
       }
 
       await setJobStatus(exportJobId, "VALIDATING");
-      const puckData = snapshot.snapshotJson as unknown as CanonicalPuckData;
+
+      const pageRows = await db
+        .select({
+          route: pages.route,
+          title: pages.title,
+          isHome: pages.isHome,
+          documentId: pages.documentId,
+          dataJson: documents.dataJson,
+        })
+        .from(pages)
+        .innerJoin(documents, eq(pages.documentId, documents.id))
+        .where(eq(pages.projectId, projectId))
+        .orderBy(asc(pages.createdAt));
+
+      const codegenPages: PageCodegenInput[] =
+        pageRows.length > 0
+          ? pageRows.map((row) => ({
+              route: row.route,
+              title: row.title,
+              isHome: row.isHome,
+              data: (row.documentId === documentId
+                ? pinnedSnapshot.snapshotJson
+                : row.dataJson) as unknown as CanonicalPuckData,
+            }))
+          : [
+              {
+                route: "/",
+                title: project?.name ?? "My Website",
+                isHome: true,
+                data: pinnedSnapshot.snapshotJson as unknown as CanonicalPuckData,
+              },
+            ];
 
       await setJobStatus(exportJobId, "RENDERING");
-      const pageTitle = String(puckData.root?.props?.title ?? "My Website");
-      const rendered = renderStaticPageHtml(pageTitle, puckData);
+      const compiled = await renderFullStaticSite({
+        pages: codegenPages,
+        theme: project?.themeJson as Partial<ThemeTokens>,
+      });
 
       await setJobStatus(exportJobId, "PACKAGING");
       const manifest = {
@@ -138,32 +183,49 @@ const worker = new Worker<ExportJobPayload>(
         exportJobId,
         documentId,
         documentVersion,
+        pages: compiled.htmlFiles.map((f) => ({
+          route: f.route,
+          filePath: f.filePath,
+          title: f.title,
+        })),
         exportedAt: new Date().toISOString(),
-        hasUnconfiguredForm: rendered.hasUnconfiguredForm,
+        hasUnconfiguredForm: compiled.hasUnconfiguredForm,
       };
 
       const readme = [
-        "# Exported Static Website",
+        `# ${project?.name ?? "Exported Static Website"}`,
         "",
-        "1. Giai nen thu muc nay va mo file `index.html` bang trinh duyet.",
-        "2. Co the deploy truc tiep len GitHub Pages, Vercel hoac Netlify.",
-        rendered.hasUnconfiguredForm
-          ? "3. Luu y: Website co Contact Form chua gan endpoint, form se hien thong bao khi submit."
+        "## Huong dan su dung",
+        "1. Giai nen thu muc nay va mo file `index.html` bang trinh duyet (ho tro mo truc tiep file://).",
+        "2. Co the deploy truc tiep len GitHub Pages, Vercel, Netlify hoac bat ky static hosting nao.",
+        "",
+        "## Cau truc thu muc",
+        ...compiled.htmlFiles.map((f) => `- \`${f.filePath}\` (${f.route})`),
+        "- `css/style.css` (Tailwind CSS & Theme tokens)",
+        "- `js/main.js` (Vanilla JS cho cac Flow tuong tac & widgets)",
+        "- `export-manifest.json`",
+        compiled.hasUnconfiguredForm
+          ? "\n> Luu y: Website co Contact Form chua gan endpointUrl, form se hien thong bao khi submit."
           : "",
       ]
         .filter(Boolean)
         .join("\n");
 
-      const zipBuffer = await packageToZipBuffer([
-        { path: "index.html", content: rendered.html },
-        { path: "css/style.css", content: buildDefaultCssBundle() },
-        { path: "js/main.js", content: buildDefaultJsRuntime() },
+      const zipEntries: Array<{ path: string; content: string | Buffer }> = [
+        ...compiled.htmlFiles.map((f) => ({
+          path: f.filePath,
+          content: f.html,
+        })),
+        { path: "css/style.css", content: compiled.css },
+        { path: "js/main.js", content: compiled.js },
         {
           path: "export-manifest.json",
           content: JSON.stringify(manifest, null, 2),
         },
         { path: "README.md", content: readme },
-      ]);
+      ];
+
+      const zipBuffer = await packageToZipBuffer(zipEntries);
 
       const checksum = createHash("sha256").update(zipBuffer).digest("hex");
       const fileKey = `exports/${projectId}/${exportJobId}-v${documentVersion}.zip`;

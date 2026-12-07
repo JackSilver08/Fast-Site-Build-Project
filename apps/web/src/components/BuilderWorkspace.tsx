@@ -1,71 +1,152 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Puck, type Data } from "@puckeditor/core";
 import "@puckeditor/core/dist/index.css";
-import { puckConfig } from "@builder/registry";
+import {
+  extractFlowTargetsFromDocument,
+  PuckRender,
+  puckConfig,
+  setFlowEditorContext,
+  type CanonicalPuckData,
+  type PreviewRuntimeHandlers,
+} from "@builder/registry/puck";
 import {
   AlertCircle,
   ArrowLeft,
-  CheckCircle2,
-  Clock,
-  Loader2,
+  Check,
+  Code2,
+  Copy,
+  Download,
+  Eye,
+  FilePlus2,
+  Monitor,
   Pencil,
   RefreshCw,
+  Smartphone,
   Sparkles,
+  Tablet,
+  Trash2,
   X,
 } from "lucide-react";
-import {
-  canLeaveEditorWithoutWarning,
-  type EditorSaveStatus,
-} from "@/lib/studio-helpers";
-import { JetBBrandMark } from "./JetBBrandMark";
+
+export interface WorkspacePageItem {
+  id: string;
+  route: string;
+  title: string;
+  isHome: boolean;
+  documentId: string;
+  version: number;
+  dataJson: Data;
+}
 
 interface BuilderWorkspaceProps {
   projectId: string;
   projectName: string;
-  documentId: string;
-  initialData: Data;
+  initialPages: WorkspacePageItem[];
+}
+
+interface CodePreviewBundle {
+  htmlFiles: Array<{
+    route: string;
+    title: string;
+    filePath: string;
+    html: string;
+  }>;
+  css: string;
+  js: string;
+}
+
+interface ToastItem {
+  id: string;
+  message: string;
+  variant: "info" | "success" | "error";
 }
 
 export function BuilderWorkspace({
   projectId,
   projectName,
-  documentId,
-  initialData,
+  initialPages,
 }: BuilderWorkspaceProps) {
   const router = useRouter();
-  const [data, setData] = useState<Data>(initialData);
+  const [pagesList, setPagesList] = useState<WorkspacePageItem[]>(initialPages);
+  const homePage =
+    initialPages.find((p) => p.isHome) ?? initialPages[0]!;
+
+  const [activePageId, setActivePageId] = useState<string>(homePage.id);
+  const activePage =
+    pagesList.find((p) => p.id === activePageId) ?? pagesList[0]!;
+
+  const [data, setData] = useState<Data>(activePage.dataJson);
   const [title, setTitle] = useState(projectName);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(projectName);
-  const [renameError, setRenameError] = useState<string | null>(null);
-
-  const [saveStatus, setSaveStatus] = useState<EditorSaveStatus>("saved");
-  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
-  const [lastSavedAt, setLastSavedAt] = useState<Date | null>(null);
+  const [saveError, setSaveError] = useState(false);
   const [isLeaving, setIsLeaving] = useState(false);
-  const [showUnsavedLeaveGuard, setShowUnsavedLeaveGuard] = useState(false);
+
+  const [viewMode, setViewMode] = useState<"edit" | "preview" | "code">("edit");
+  const [previewViewport, setPreviewViewport] = useState<
+    "desktop" | "tablet" | "mobile"
+  >("desktop");
+  const [previewRoute, setPreviewRoute] = useState<string>(activePage.route);
+  const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const previewScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const [showNewPageModal, setShowNewPageModal] = useState(false);
+  const [newPageTitle, setNewPageTitle] = useState("");
+  const [newPageRoute, setNewPageRoute] = useState("/");
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [isCreatingPage, setIsCreatingPage] = useState(false);
+
+  const [codeBundle, setCodeBundle] = useState<CodePreviewBundle | null>(null);
+  const [isLoadingCode, setIsLoadingCode] = useState(false);
+  const [selectedCodeTab, setSelectedCodeTab] = useState<string>("index.html");
+  const [copiedTab, setCopiedTab] = useState(false);
+
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
-  const renamePromiseRef = useRef<Promise<boolean> | null>(null);
+  const renamePromiseRef = useRef<Promise<void> | null>(null);
 
-  const latestDataRef = useRef<Data>(initialData);
-  const lastSavedJsonRef = useRef<string>(JSON.stringify(initialData));
+  const activeDocIdRef = useRef<string>(activePage.documentId);
+  const latestDataRef = useRef<Data>(activePage.dataJson);
+  const lastSavedJsonRef = useRef<string>(JSON.stringify(activePage.dataJson));
   const isDirtyRef = useRef(false);
   const isSavingRef = useRef(false);
-  const saveStatusRef = useRef<EditorSaveStatus>("saved");
   const queuedSaveRef = useRef(false);
-  const inFlightSaveRef = useRef<Promise<boolean> | null>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const maxWaitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const updateSaveStatus = useCallback((next: EditorSaveStatus) => {
-    saveStatusRef.current = next;
-    setSaveStatus(next);
-  }, []);
+  const pushToast = useCallback(
+    (message: string, variant: "info" | "success" | "error" = "info") => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev, { id, message, variant }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3000);
+    },
+    []
+  );
+
+  // Sync live pages, section targets, and modals into the Puck FlowEditorField
+  useEffect(() => {
+    const { targets, modals } = extractFlowTargetsFromDocument(
+      data as unknown as CanonicalPuckData
+    );
+    setFlowEditorContext({
+      pages: pagesList.map((p) => ({
+        id: p.id,
+        route: p.route,
+        title: p.title,
+      })),
+      targets,
+      modals,
+    });
+  }, [data, pagesList]);
 
   const clearTimers = useCallback(() => {
     if (debounceTimerRef.current) {
@@ -82,91 +163,71 @@ export function BuilderWorkspace({
     async (options?: {
       keepalive?: boolean;
       note?: string;
-    }): Promise<boolean> => {
+      targetDocumentId?: string;
+      targetData?: Data;
+    }) => {
       clearTimers();
 
-      const currentJson = JSON.stringify(latestDataRef.current);
-      if (currentJson === lastSavedJsonRef.current && !isSavingRef.current) {
-        isDirtyRef.current = false;
-        setSaveErrorMessage(null);
-        updateSaveStatus("saved");
-        return true;
+      if (!isDirtyRef.current && !options?.targetData) {
+        return;
       }
 
       if (isSavingRef.current && !options?.keepalive) {
         queuedSaveRef.current = true;
-        if (inFlightSaveRef.current) {
-          return inFlightSaveRef.current;
-        }
-        return false;
+        return;
       }
 
-      const snapshotData = latestDataRef.current;
-      const snapshotJson = currentJson;
+      const docId = options?.targetDocumentId ?? activeDocIdRef.current;
+      const snapshotData = options?.targetData ?? latestDataRef.current;
+      const snapshotJson = JSON.stringify(snapshotData);
+
+      if (
+        !options?.targetData &&
+        snapshotJson === lastSavedJsonRef.current
+      ) {
+        isDirtyRef.current = false;
+        setSaveError(false);
+        return;
+      }
 
       isSavingRef.current = true;
-      setSaveErrorMessage(null);
-      updateSaveStatus("saving");
 
-      const runSave = (async (): Promise<boolean> => {
-        let succeeded = false;
-        try {
-          const res = await fetch(`/api/v1/documents/${documentId}`, {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            keepalive: options?.keepalive ?? false,
-            body: JSON.stringify({
-              dataJson: snapshotData as unknown as Record<string, unknown>,
-              note: options?.note ?? "Autosave",
-            }),
-          });
+      try {
+        const res = await fetch(`/api/v1/documents/${docId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          keepalive: options?.keepalive ?? false,
+          body: JSON.stringify({
+            dataJson: snapshotData as unknown as Record<string, unknown>,
+            note: options?.note ?? "Autosave",
+          }),
+        });
 
-          if (!res.ok) {
-            const payload = (await res.json().catch(() => ({}))) as {
-              error?: string;
-            };
-            setSaveErrorMessage(
-              payload.error ?? "Máy chủ không thể lưu tài liệu."
-            );
-            updateSaveStatus("error");
-            isDirtyRef.current = true;
-            return false;
-          }
+        if (!res.ok) {
+          setSaveError(true);
+          return;
+        }
 
+        if (docId === activeDocIdRef.current) {
           lastSavedJsonRef.current = snapshotJson;
-          setLastSavedAt(new Date());
-          setSaveErrorMessage(null);
-
           if (JSON.stringify(latestDataRef.current) === snapshotJson) {
             isDirtyRef.current = false;
-            updateSaveStatus("saved");
-            setShowUnsavedLeaveGuard(false);
-            succeeded = true;
           } else {
-            isDirtyRef.current = true;
             queuedSaveRef.current = true;
-            succeeded = false;
-          }
-          return succeeded;
-        } catch {
-          setSaveErrorMessage("Mất kết nối tới máy chủ khi lưu.");
-          updateSaveStatus("error");
-          isDirtyRef.current = true;
-          return false;
-        } finally {
-          isSavingRef.current = false;
-          inFlightSaveRef.current = null;
-          if (queuedSaveRef.current) {
-            queuedSaveRef.current = false;
-            void persistDocument();
           }
         }
-      })();
-
-      inFlightSaveRef.current = runSave;
-      return runSave;
+        setSaveError(false);
+      } catch {
+        setSaveError(true);
+      } finally {
+        isSavingRef.current = false;
+        if (queuedSaveRef.current) {
+          queuedSaveRef.current = false;
+          void persistDocument();
+        }
+      }
     },
-    [clearTimers, documentId, updateSaveStatus]
+    [clearTimers]
   );
 
   const handleEditorChange = useCallback(
@@ -174,19 +235,21 @@ export function BuilderWorkspace({
       setData(nextData);
       latestDataRef.current = nextData;
 
+      setPagesList((prev) =>
+        prev.map((p) =>
+          p.id === activePageId ? { ...p, dataJson: nextData } : p
+        )
+      );
+
       const nextJson = JSON.stringify(nextData);
       if (nextJson === lastSavedJsonRef.current) {
         isDirtyRef.current = false;
         clearTimers();
-        setSaveErrorMessage(null);
-        updateSaveStatus("saved");
+        setSaveError(false);
         return;
       }
 
       isDirtyRef.current = true;
-      if (!isSavingRef.current) {
-        updateSaveStatus("unsaved");
-      }
 
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
@@ -201,7 +264,7 @@ export function BuilderWorkspace({
         }, 2000);
       }
     },
-    [clearTimers, persistDocument, updateSaveStatus]
+    [activePageId, clearTimers, persistDocument]
   );
 
   useEffect(() => {
@@ -217,27 +280,15 @@ export function BuilderWorkspace({
       }
     };
 
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      const safe = canLeaveEditorWithoutWarning(
-        isDirtyRef.current,
-        isSavingRef.current,
-        saveStatusRef.current
-      );
-      if (!safe) {
-        flushOnBackground();
-        e.preventDefault();
-        e.returnValue = "";
-      }
-    };
-
     window.addEventListener("pagehide", flushOnBackground);
-    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("beforeunload", flushOnBackground);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       window.removeEventListener("pagehide", flushOnBackground);
-      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("beforeunload", flushOnBackground);
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      flushOnBackground();
       clearTimers();
     };
   }, [clearTimers, persistDocument]);
@@ -249,29 +300,106 @@ export function BuilderWorkspace({
     }
   }, [isEditingTitle]);
 
+  async function handleSelectPage(nextPageId: string) {
+    if (nextPageId === activePageId) return;
+    if (isDirtyRef.current || isSavingRef.current) {
+      await persistDocument({ note: "Flush before switching page" });
+    }
+    const target = pagesList.find((p) => p.id === nextPageId);
+    if (!target) return;
+
+    activeDocIdRef.current = target.documentId;
+    latestDataRef.current = target.dataJson;
+    lastSavedJsonRef.current = JSON.stringify(target.dataJson);
+    isDirtyRef.current = false;
+
+    setActivePageId(target.id);
+    setData(target.dataJson);
+    setPreviewRoute(target.route);
+  }
+
+  async function handleCreatePage(e: React.FormEvent) {
+    e.preventDefault();
+    setPageError(null);
+    setIsCreatingPage(true);
+
+    try {
+      const normalizedRoute = newPageRoute.startsWith("/")
+        ? newPageRoute
+        : `/${newPageRoute}`;
+      const res = await fetch(`/api/v1/projects/${projectId}/pages`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: newPageTitle.trim(),
+          route: normalizedRoute,
+        }),
+      });
+      const json = (await res.json()) as {
+        page?: WorkspacePageItem;
+        error?: string;
+      };
+      if (!res.ok || !json.page) {
+        setPageError(json.error ?? "Không thể tạo trang mới");
+        return;
+      }
+
+      if (isDirtyRef.current || isSavingRef.current) {
+        await persistDocument({ note: "Flush before new page" });
+      }
+
+      const created = json.page;
+      setPagesList((prev) => [...prev, created]);
+      activeDocIdRef.current = created.documentId;
+      latestDataRef.current = created.dataJson;
+      lastSavedJsonRef.current = JSON.stringify(created.dataJson);
+      isDirtyRef.current = false;
+
+      setActivePageId(created.id);
+      setData(created.dataJson);
+      setPreviewRoute(created.route);
+      setShowNewPageModal(false);
+      setNewPageTitle("");
+      setNewPageRoute("/");
+    } catch {
+      setPageError("Lỗi kết nối khi tạo trang mới");
+    } finally {
+      setIsCreatingPage(false);
+    }
+  }
+
+  async function handleDeletePage(page: WorkspacePageItem) {
+    if (page.isHome) return;
+    if (!window.confirm(`Xóa trang "${page.title}" (${page.route})?`)) return;
+
+    const res = await fetch(
+      `/api/v1/projects/${projectId}/pages?pageId=${page.id}`,
+      { method: "DELETE" }
+    );
+    if (!res.ok) return;
+
+    const remaining = pagesList.filter((p) => p.id !== page.id);
+    setPagesList(remaining);
+    if (activePageId === page.id && remaining[0]) {
+      await handleSelectPage(remaining[0].id);
+    }
+  }
+
   function startEditingTitle() {
-    setRenameError(null);
     setDraftTitle(title);
     setIsEditingTitle(true);
   }
 
-  function commitRename(nextRaw?: string): Promise<boolean> {
+  function commitRename(nextRaw?: string) {
     const candidate = (nextRaw ?? draftTitle).trim();
     setIsEditingTitle(false);
 
-    if (!candidate) {
+    if (!candidate || candidate === title) {
       setDraftTitle(title);
-      setRenameError("Tên dự án không được để trống.");
-      return Promise.resolve(false);
-    }
-
-    if (candidate === title) {
-      setDraftTitle(title);
-      return Promise.resolve(true);
+      return;
     }
 
     const previousTitle = title;
-    setRenameError(null);
     setTitle(candidate);
     setDraftTitle(candidate);
 
@@ -281,145 +409,213 @@ export function BuilderWorkspace({
       keepalive: true,
       body: JSON.stringify({ name: candidate }),
     })
-      .then(async (res) => {
-        if (!res.ok) {
-          const payload = (await res.json().catch(() => ({}))) as {
-            error?: string;
-          };
-          setTitle(previousTitle);
-          setDraftTitle(previousTitle);
-          setRenameError(
-            payload.error ?? "Không thể đổi tên dự án. Tên cũ đã được khôi phục."
-          );
-          return false;
-        }
-        return true;
+      .then((res) => {
+        if (!res.ok) setTitle(previousTitle);
       })
       .catch(() => {
         setTitle(previousTitle);
-        setDraftTitle(previousTitle);
-        setRenameError("Lỗi kết nối khi đổi tên dự án. Vui lòng thử lại.");
-        return false;
       });
 
     renamePromiseRef.current = reqPromise;
-    return reqPromise;
   }
 
-  async function flushAllPendingChanges(): Promise<boolean> {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (inFlightSaveRef.current) {
-        const inFlightOk = await inFlightSaveRef.current;
-        if (!inFlightOk && saveStatusRef.current === "error") {
-          return false;
-        }
-      }
-      if (!isDirtyRef.current && saveStatusRef.current !== "error") {
-        return true;
-      }
-      const saved = await persistDocument({ note: "Flush before exit" });
-      if (!saved) {
-        return false;
-      }
-    }
-    return canLeaveEditorWithoutWarning(
-      isDirtyRef.current,
-      isSavingRef.current,
-      saveStatusRef.current
-    );
-  }
-
-  async function handleGoHome(forceDiscard = false) {
+  async function handleGoHome() {
     if (isLeaving) return;
-    if (forceDiscard) {
-      clearTimers();
-      isDirtyRef.current = false;
-      setShowUnsavedLeaveGuard(false);
-      router.push("/");
-      router.refresh();
-      return;
-    }
-
     setIsLeaving(true);
     try {
-      let renameOk = true;
       if (isEditingTitle) {
-        renameOk = await commitRename();
-      } else if (renamePromiseRef.current) {
-        renameOk = await renamePromiseRef.current;
+        commitRename();
+      }
+      if (renamePromiseRef.current) {
+        await renamePromiseRef.current;
+      }
+      if (isDirtyRef.current || isSavingRef.current) {
+        await persistDocument({ note: "Flush before exit" });
+      }
+    } finally {
+      router.push("/");
+      router.refresh();
+    }
+  }
+
+  async function openCodeView() {
+    setViewMode("code");
+    setIsLoadingCode(true);
+    try {
+      const res = await fetch(`/api/v1/projects/${projectId}/code-preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          activeDocumentId: activePage.documentId,
+          activeData: data,
+        }),
+      });
+      if (res.ok) {
+        const bundle = (await res.json()) as CodePreviewBundle;
+        setCodeBundle(bundle);
+        const defaultFile = bundle.htmlFiles[0]?.filePath ?? "index.html";
+        setSelectedCodeTab(defaultFile);
+      }
+    } finally {
+      setIsLoadingCode(false);
+    }
+  }
+
+  async function handleExportZip() {
+    if (isExporting) return;
+    setExportError(null);
+    setIsExporting(true);
+
+    try {
+      if (isDirtyRef.current || isSavingRef.current) {
+        await persistDocument({ note: "Flush before export" });
       }
 
-      const docsSaved = await flushAllPendingChanges();
-      const safeToLeave =
-        renameOk &&
-        docsSaved &&
-        canLeaveEditorWithoutWarning(
-          isDirtyRef.current,
-          isSavingRef.current,
-          saveStatusRef.current
-        );
-
-      if (!safeToLeave) {
-        setShowUnsavedLeaveGuard(true);
+      const startRes = await fetch(`/api/v1/projects/${projectId}/exports`, {
+        method: "POST",
+      });
+      const startJson = (await startRes.json()) as {
+        exportJob?: { id: string };
+        error?: string;
+      };
+      if (!startRes.ok || !startJson.exportJob) {
+        setExportError(startJson.error ?? "Không thể khởi tạo Export ZIP");
         return;
       }
 
-      setShowUnsavedLeaveGuard(false);
-      router.push("/");
-      router.refresh();
+      const jobId = startJson.exportJob.id;
+      for (let i = 0; i < 45; i++) {
+        await new Promise((r) => setTimeout(r, 800));
+        const pollRes = await fetch(
+          `/api/v1/projects/${projectId}/exports/${jobId}`
+        );
+        if (!pollRes.ok) continue;
+        const pollJson = (await pollRes.json()) as {
+          exportJob: { status: string; errorMessage?: string };
+          downloadUrl: string | null;
+        };
+
+        if (pollJson.exportJob.status === "COMPLETED" && pollJson.downloadUrl) {
+          const link = document.createElement("a");
+          link.href = pollJson.downloadUrl;
+          link.download = "";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          pushToast("Đã đóng gói xong mã nguồn ZIP!", "success");
+          return;
+        }
+        if (pollJson.exportJob.status === "FAILED") {
+          setExportError(
+            pollJson.exportJob.errorMessage ?? "Export thất bại"
+          );
+          return;
+        }
+      }
+
+      setExportError(
+        "Export mất quá nhiều thời gian — hãy đảm bảo Worker đang chạy."
+      );
+    } catch {
+      setExportError("Lỗi kết nối khi xuất ZIP");
     } finally {
-      setIsLeaving(false);
+      setIsExporting(false);
     }
   }
 
-  const formattedSavedTime = lastSavedAt
-    ? lastSavedAt.toLocaleTimeString("vi-VN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-      })
-    : null;
+  // Interactive Preview Sandbox handlers
+  const previewHandlers: PreviewRuntimeHandlers = useMemo(
+    () => ({
+      currentRoute: previewRoute,
+      onReload: () => {
+        if (previewScrollRef.current) {
+          previewScrollRef.current.scrollTo({ top: 0, behavior: "instant" });
+        }
+        setPreviewRefreshKey((k) => k + 1);
+        pushToast("Đã tải lại trang trong khung Preview", "info");
+      },
+      onNavigate: (route) => {
+        const target = pagesList.find((p) => p.route === route);
+        if (target) {
+          setPreviewRoute(target.route);
+          if (previewScrollRef.current) {
+            previewScrollRef.current.scrollTo({ top: 0, behavior: "instant" });
+          }
+          pushToast(`Đã chuyển tới trang ${target.title}`, "info");
+        } else {
+          pushToast(`Không tìm thấy trang có route "${route}"`, "error");
+        }
+      },
+      onShowToast: (msg, variant) => {
+        pushToast(msg, variant);
+      },
+      onOpenModal: (modalId) => {
+        const modal = previewScrollRef.current?.querySelector<HTMLElement>(
+          `[data-modal-id="${modalId}"]`
+        );
+        if (modal) {
+          modal.classList.remove("hidden");
+          modal.setAttribute("data-open", "true");
+        }
+      },
+      onCloseModal: (modalId) => {
+        const modal = previewScrollRef.current?.querySelector<HTMLElement>(
+          `[data-modal-id="${modalId}"]`
+        );
+        if (modal) {
+          modal.classList.add("hidden");
+          modal.removeAttribute("data-open");
+        }
+      },
+    }),
+    [pagesList, previewRoute, pushToast]
+  );
+
+  // Wire Modal close buttons inside Preview Sandbox
+  useEffect(() => {
+    if (viewMode !== "preview") return;
+    const container = previewScrollRef.current;
+    if (!container) return;
+
+    const onContainerClick = (ev: MouseEvent) => {
+      const target = ev.target as HTMLElement | null;
+      const closeBtn = target?.closest<HTMLElement>("[data-modal-close]");
+      if (closeBtn) {
+        const modalId = closeBtn.getAttribute("data-modal-close");
+        if (modalId) previewHandlers.onCloseModal?.(modalId);
+      }
+    };
+
+    container.addEventListener("click", onContainerClick);
+    return () => container.removeEventListener("click", onContainerClick);
+  }, [previewHandlers, viewMode, previewRefreshKey]);
+
+  const activePreviewPage =
+    pagesList.find((p) => p.route === previewRoute) ?? activePage;
+
+  const activeCodeText = useMemo(() => {
+    if (!codeBundle) return "";
+    if (selectedCodeTab === "css/style.css") return codeBundle.css;
+    if (selectedCodeTab === "js/main.js") return codeBundle.js;
+    const found = codeBundle.htmlFiles.find(
+      (f) => f.filePath === selectedCodeTab
+    );
+    return found?.html ?? "";
+  }, [codeBundle, selectedCodeTab]);
 
   return (
-    <div className="jetb-studio-shell flex h-screen w-screen flex-col overflow-hidden bg-[var(--jetb-bg)]">
-      {/* Unified JetB Studio Editor Topbar */}
-      <header className="relative z-20 flex h-14 shrink-0 items-center justify-between gap-2 border-b border-[var(--jetb-border)] bg-[#0a1426] px-3 text-sm text-slate-200 sm:px-4">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-0 w-72 bg-[radial-gradient(ellipse_at_top_right,rgba(29,216,200,0.12),transparent_70%)]"
-        />
-
-        {/* Left: Brand, Home, Editable Project Title */}
-        <div className="relative z-10 flex min-w-0 items-center gap-2 sm:gap-3">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950">
+      {/* Top Builder Header */}
+      <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-900 px-3 text-sm text-slate-200 sm:px-4">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             disabled={isLeaving}
-            onClick={() => void handleGoHome(false)}
-            aria-label="JetB Studio — Về trang chủ"
-            className="hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-60 md:inline-flex"
+            onClick={() => void handleGoHome()}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-60"
           >
-            <JetBBrandMark />
-          </button>
-
-          <span
-            aria-hidden="true"
-            className="hidden h-5 w-px bg-[var(--jetb-border)] md:inline-block"
-          />
-
-          <button
-            type="button"
-            disabled={isLeaving}
-            onClick={() => void handleGoHome(false)}
-            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-lg border border-[var(--jetb-border)] bg-[#102038] px-2.5 py-1.5 text-xs font-medium text-slate-100 transition hover:border-[var(--jetb-border-strong)] hover:bg-[#162b4a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-60"
-          >
-            {isLeaving ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#84abff]" />
-            ) : (
-              <ArrowLeft className="h-3.5 w-3.5 text-[#84abff]" />
-            )}
-            <span className="hidden sm:inline">
-              {isLeaving ? "Đang lưu..." : "Về Trang chủ"}
-            </span>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Trang chủ
           </button>
 
           {isEditingTitle ? (
@@ -429,11 +625,11 @@ export function BuilderWorkspace({
               value={draftTitle}
               maxLength={100}
               onChange={(e) => setDraftTitle(e.target.value)}
-              onBlur={() => void commitRename()}
+              onBlur={() => commitRename()}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
-                  void commitRename();
+                  commitRename();
                 } else if (e.key === "Escape") {
                   e.preventDefault();
                   setDraftTitle(title);
@@ -441,221 +637,432 @@ export function BuilderWorkspace({
                 }
               }}
               aria-label="Tên dự án"
-              className="w-40 rounded-lg border border-[var(--jetb-border-active)] bg-[#091324] px-2.5 py-1 text-sm font-semibold text-white focus:outline-none sm:w-64"
+              className="w-44 rounded-md border border-[#4f75ff] bg-slate-800 px-2.5 py-1 text-sm font-semibold text-white outline-none sm:w-64"
             />
           ) : (
             <button
               type="button"
               onClick={startEditingTitle}
-              title="Bấm để đổi tên dự án"
-              className="group inline-flex min-w-0 max-w-[180px] items-center gap-1.5 rounded-lg px-2 py-1 text-left text-sm font-semibold text-white transition hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] sm:max-w-xs"
+              title="Click để đổi tên dự án"
+              className="group inline-flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left font-semibold text-white transition hover:bg-slate-800"
             >
-              <span className="truncate">{title}</span>
-              <Pencil className="h-3.5 w-3.5 shrink-0 text-[var(--jetb-text-muted)] opacity-70 transition group-hover:opacity-100" />
+              <span className="max-w-[160px] truncate sm:max-w-[240px]">
+                {title}
+              </span>
+              <Pencil className="h-3.5 w-3.5 shrink-0 text-slate-400 opacity-0 transition group-hover:opacity-100" />
             </button>
           )}
-        </div>
 
-        {/* Right: Explicit Save Status + AI Panel Toggle */}
-        <div className="relative z-10 flex shrink-0 items-center gap-2 sm:gap-2.5">
-          <div
-            role="status"
-            aria-live="polite"
-            className="flex items-center gap-1.5"
-          >
-            {saveStatus === "saving" && (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#7da3ff]/30 bg-[#4f75ff]/12 px-2.5 py-1 text-xs font-medium text-sky-100">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#84abff]" />
-                <span>Đang lưu...</span>
-              </span>
-            )}
-
-            {saveStatus === "saved" && (
-              <span
-                title={
-                  formattedSavedTime
-                    ? `Đã lưu lúc ${formattedSavedTime}`
-                    : "Tất cả thay đổi đã được lưu"
-                }
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-200"
-              >
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                <span>Đã lưu</span>
-              </span>
-            )}
-
-            {saveStatus === "unsaved" && (
+          {/* Multi-Page Switcher */}
+          <div className="hidden items-center gap-1.5 border-l border-slate-700 pl-3 md:flex">
+            <select
+              value={activePage.id}
+              onChange={(e) => void handleSelectPage(e.target.value)}
+              aria-label="Chọn trang"
+              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 focus:border-[#4f75ff] focus:outline-none"
+            >
+              {pagesList.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title} ({p.route})
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setShowNewPageModal(true)}
+              title="Thêm trang mới"
+              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-medium text-slate-300 hover:bg-slate-700 hover:text-white"
+            >
+              <FilePlus2 className="h-3.5 w-3.5" />
+              Trang mới
+            </button>
+            {!activePage.isHome && (
               <button
                 type="button"
-                onClick={() => void persistDocument({ note: "Manual save" })}
-                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/35 bg-amber-400/10 px-2.5 py-1 text-xs font-medium text-amber-200 transition hover:bg-amber-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                onClick={() => void handleDeletePage(activePage)}
+                title="Xóa trang này"
+                className="rounded-md p-1 text-slate-400 hover:bg-red-500/20 hover:text-red-400"
               >
-                <Clock className="h-3.5 w-3.5 text-amber-300" />
-                <span>Chưa lưu</span>
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             )}
+          </div>
+        </div>
 
-            {saveStatus === "error" && (
-              <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-red-400/40 bg-red-500/12 px-2.5 py-1 text-xs font-semibold text-red-200">
-                  <AlertCircle className="h-3.5 w-3.5 text-red-300" />
-                  <span>Lưu thất bại</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    isDirtyRef.current = true;
-                    void persistDocument({ note: "Retry save" });
-                  }}
-                  className="inline-flex min-h-[30px] items-center gap-1 rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-                >
-                  <RefreshCw className="h-3 w-3" />
-                  Thử lại
-                </button>
-              </div>
-            )}
+        {/* Center/Right: Mode Switcher + Export + AI */}
+        <div className="flex items-center gap-2">
+          {saveError && (
+            <button
+              type="button"
+              onClick={() => {
+                isDirtyRef.current = true;
+                void persistDocument({ note: "Retry save" });
+              }}
+              className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-xs font-medium text-red-400 hover:bg-red-500/20"
+            >
+              <AlertCircle className="h-3.5 w-3.5" />
+              Thử lại
+            </button>
+          )}
+
+          {/* Segmented Mode Switcher: Edit | Preview | Code */}
+          <div className="flex items-center rounded-lg border border-slate-700 bg-slate-950 p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("edit")}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                viewMode === "edit"
+                  ? "bg-[#4f75ff] text-white"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Pencil className="h-3 w-3" />
+              Thiết kế
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPreviewRoute(activePage.route);
+                setViewMode("preview");
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                viewMode === "preview"
+                  ? "bg-[#4f75ff] text-white"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Eye className="h-3 w-3" />
+              Xem trước
+            </button>
+            <button
+              type="button"
+              onClick={() => void openCodeView()}
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition ${
+                viewMode === "code"
+                  ? "bg-[#4f75ff] text-white"
+                  : "text-slate-400 hover:text-white"
+              }`}
+            >
+              <Code2 className="h-3 w-3" />
+              Xem Code
+            </button>
           </div>
 
           <button
             type="button"
-            aria-expanded={showAiPanel}
-            onClick={() => setShowAiPanel((prev) => !prev)}
-            className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
-              showAiPanel
-                ? "border-[var(--jetb-border-active)] bg-[var(--jetb-accent-soft)] text-white"
-                : "border-[var(--jetb-border)] bg-[#102038] text-slate-200 hover:border-[var(--jetb-border-strong)] hover:text-white"
-            }`}
+            disabled={isExporting}
+            onClick={() => void handleExportZip()}
+            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
           >
-            <Sparkles className="h-3.5 w-3.5 text-[#84abff]" />
-            <span className="hidden sm:inline">Trợ lý AI</span>
+            <Download className="h-3.5 w-3.5" />
+            {isExporting ? "Đang đóng gói..." : "Tải ZIP"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowAiPanel((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-[#4f75ff]" />
+            <span className="hidden lg:inline">AI</span>
           </button>
         </div>
       </header>
 
-      {/* Inline Rename Error Banner */}
-      {renameError && (
-        <div
-          role="alert"
-          className="flex items-center justify-between gap-3 border-b border-red-400/30 bg-red-950/80 px-4 py-2 text-xs font-medium text-red-200"
-        >
-          <span className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {renameError}
-          </span>
-          <button
-            type="button"
-            onClick={() => setRenameError(null)}
-            aria-label="Đóng thông báo lỗi đổi tên"
-            className="rounded p-1 hover:bg-white/10"
-          >
+      {exportError && (
+        <div className="flex items-center justify-between bg-red-600 px-4 py-1.5 text-xs font-medium text-white">
+          <span>Lỗi Export ZIP: {exportError}</span>
+          <button type="button" onClick={() => setExportError(null)}>
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* Unsaved-Change Leave Protection Banner */}
-      {showUnsavedLeaveGuard && (
-        <div
-          role="alertdialog"
-          aria-label="Cảnh báo thay đổi chưa được lưu"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-400/35 bg-[#1b1620] px-4 py-2.5 text-xs text-amber-100"
-        >
-          <div className="flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0 text-amber-300" />
-            <span>
-              <strong>Chưa thể rời trang:</strong>{" "}
-              {saveErrorMessage ??
-                "Một số thay đổi mới nhất chưa được lưu lên máy chủ."}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={isLeaving}
-              onClick={() => void handleGoHome(false)}
-              className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg bg-[var(--jetb-accent)] px-3 py-1 font-semibold text-white hover:bg-[var(--jetb-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-60"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Thử lưu &amp; Về Trang chủ
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowUnsavedLeaveGuard(false)}
-              className="min-h-[32px] rounded-lg border border-white/20 px-3 py-1 font-medium text-slate-200 hover:bg-white/10"
-            >
-              Ở lại chỉnh sửa
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleGoHome(true)}
-              className="min-h-[32px] rounded-lg border border-red-400/35 px-3 py-1 font-medium text-red-200 hover:bg-red-500/15"
-            >
-              Rời đi không lưu
-            </button>
-          </div>
-        </div>
-      )}
+      {/* Main Stage */}
+      <div className="flex min-h-0 flex-1">
+        <div className="relative min-w-0 flex-1 overflow-hidden">
+          {viewMode === "edit" && (
+            <Puck
+              key={activePage.documentId}
+              config={puckConfig}
+              data={data}
+              headerTitle={`${activePage.title} (${activePage.route})`}
+              iframe={{
+                enabled: true,
+                waitForStyles: false,
+                syncHostStyles: true,
+              }}
+              onChange={handleEditorChange}
+              overrides={{
+                headerActions: () => <></>,
+              }}
+            />
+          )}
 
-      {/* Main Editor Body: Scoped JetB Dark Chrome + Neutral Bright Puck Canvas */}
-      <div className="relative flex min-h-0 flex-1">
-        <div className="jetb-puck-shell min-w-0 flex-1 overflow-hidden">
-          <Puck
-            config={puckConfig}
-            data={data}
-            headerTitle=""
-            iframe={{
-              enabled: true,
-              waitForStyles: false,
-              syncHostStyles: true,
-            }}
-            onChange={handleEditorChange}
-            overrides={{
-              headerActions: () => <></>,
-            }}
-          />
-        </div>
+          {viewMode === "preview" && (
+            <div className="flex h-full flex-col bg-slate-900">
+              {/* Preview Toolbar */}
+              <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-4 text-xs text-slate-300">
+                <div className="flex items-center gap-2">
+                  <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
+                    Đang xem: {activePreviewPage.title} ({activePreviewPage.route})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => previewHandlers.onReload?.()}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-white"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Tải lại
+                  </button>
+                </div>
 
-        {/* Honest AI Assistant Status Drawer (collapsed by default) */}
-        {showAiPanel && (
-          <aside
-            aria-label="Trợ lý AI"
-            className="absolute inset-y-0 right-0 z-30 flex w-72 shrink-0 flex-col border-l border-[var(--jetb-border)] bg-[#0c172a] text-slate-100 shadow-2xl md:static md:w-80 md:shadow-none"
-          >
-            <div className="flex items-center justify-between border-b border-[var(--jetb-border)] px-4 py-3">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-[#84abff]" />
-                <span className="text-xs font-semibold tracking-wide text-slate-100">
-                  Trợ lý AI
-                </span>
+                <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewViewport("desktop")}
+                    title="Desktop"
+                    className={`rounded p-1 ${
+                      previewViewport === "desktop"
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <Monitor className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewViewport("tablet")}
+                    title="Tablet"
+                    className={`rounded p-1 ${
+                      previewViewport === "tablet"
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <Tablet className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewViewport("mobile")}
+                    title="Mobile"
+                    className={`rounded p-1 ${
+                      previewViewport === "mobile"
+                        ? "bg-slate-800 text-white"
+                        : "text-slate-400 hover:text-white"
+                    }`}
+                  >
+                    <Smartphone className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowAiPanel(false)}
-                aria-label="Đóng bảng Trợ lý AI"
-                className="rounded-lg p-1 text-[var(--jetb-text-muted)] transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+
+              {/* Preview Canvas */}
+              <div
+                ref={previewScrollRef}
+                className="relative flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6"
               >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
+                <div
+                  key={`${activePreviewPage.id}-${previewRefreshKey}`}
+                  className={`mx-auto min-h-full overflow-hidden rounded-xl bg-white text-slate-900 shadow-2xl transition-all ${
+                    previewViewport === "mobile"
+                      ? "max-w-[390px]"
+                      : previewViewport === "tablet"
+                        ? "max-w-[768px]"
+                        : "w-full max-w-6xl"
+                  }`}
+                >
+                  <PuckRender
+                    config={puckConfig}
+                    data={
+                      activePreviewPage.id === activePage.id
+                        ? data
+                        : activePreviewPage.dataJson
+                    }
+                    metadata={{ previewHandlers }}
+                  />
+                </div>
 
-            <div className="flex-1 space-y-4 overflow-y-auto p-4">
-              <div className="rounded-2xl border border-[var(--jetb-border)] bg-[#091324] p-4">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
-                  Chưa khả dụng
-                </span>
-                <h2 className="mt-3 text-sm font-semibold text-white">
-                  Trợ lý AI trong Editor đang được phát triển
-                </h2>
-                <p className="mt-1.5 text-xs leading-relaxed text-[var(--jetb-text-secondary)]">
-                  Tính năng chỉnh sửa trang bằng hội thoại AI chưa được kết nối
-                  ở phiên bản hiện tại. Bạn có thể kéo thả thành phần và chỉnh
-                  sửa nội dung trực tiếp trên khung thiết kế bên cạnh.
-                </p>
+                {/* Live Toast Overlay in Preview */}
+                {toasts.length > 0 && (
+                  <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">
+                    {toasts.map((t) => (
+                      <div
+                        key={t.id}
+                        className={`rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg ${
+                          t.variant === "success"
+                            ? "bg-emerald-600"
+                            : t.variant === "error"
+                              ? "bg-red-600"
+                              : "bg-blue-600"
+                        }`}
+                      >
+                        {t.message}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
+            </div>
+          )}
+
+          {viewMode === "code" && (
+            <div className="flex h-full flex-col bg-slate-950 text-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {codeBundle?.htmlFiles.map((hf) => (
+                    <button
+                      key={hf.filePath}
+                      type="button"
+                      onClick={() => setSelectedCodeTab(hf.filePath)}
+                      className={`rounded-md px-3 py-1 text-xs font-medium ${
+                        selectedCodeTab === hf.filePath
+                          ? "bg-[#4f75ff] text-white"
+                          : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                      }`}
+                    >
+                      {hf.filePath}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCodeTab("css/style.css")}
+                    className={`rounded-md px-3 py-1 text-xs font-medium ${
+                      selectedCodeTab === "css/style.css"
+                        ? "bg-[#4f75ff] text-white"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    }`}
+                  >
+                    css/style.css
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCodeTab("js/main.js")}
+                    className={`rounded-md px-3 py-1 text-xs font-medium ${
+                      selectedCodeTab === "js/main.js"
+                        ? "bg-[#4f75ff] text-white"
+                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
+                    }`}
+                  >
+                    js/main.js
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(activeCodeText);
+                    setCopiedTab(true);
+                    setTimeout(() => setCopiedTab(false), 1800);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  {copiedTab ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
+                      Đã chép
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Sao chép
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
+                {isLoadingCode ? (
+                  <div className="text-slate-400">
+                    Đang biên dịch mã nguồn HTML / CSS / JavaScript...
+                  </div>
+                ) : (
+                  <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900 p-4">
+                    <code>{activeCodeText}</code>
+                  </pre>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {showAiPanel && (
+          <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900 text-slate-100">
+            <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              AI Assistant & Build Timeline
+            </div>
+            <div className="flex-1 overflow-y-auto p-4 text-sm text-slate-300">
+              <p className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs leading-relaxed">
+                Khung gắn Assistant-UI, Website Plan Approval và Swarm Cursor
+                Timeline (sẽ kết nối hoàn chỉnh ở Phase 4 của lộ trình).
+              </p>
             </div>
           </aside>
         )}
       </div>
+
+      {/* Create New Page Modal */}
+      {showNewPageModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl">
+            <h3 className="text-lg font-bold">Thêm trang mới</h3>
+            <p className="mt-1 text-xs text-slate-500">
+              Tạo trang con (ví dụ: Giới thiệu, Dịch vụ, Liên hệ) để gắn vào Flow chuyển trang.
+            </p>
+
+            <form onSubmit={handleCreatePage} className="mt-4 space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Tên trang
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newPageTitle}
+                  onChange={(e) => setNewPageTitle(e.target.value)}
+                  placeholder="VD: Giới thiệu"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#4f75ff] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Đường dẫn (Route)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newPageRoute}
+                  onChange={(e) => setNewPageRoute(e.target.value)}
+                  placeholder="/about"
+                  className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-[#4f75ff] focus:outline-none"
+                />
+              </div>
+
+              {pageError && (
+                <p className="text-xs font-medium text-red-600">{pageError}</p>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNewPageModal(false)}
+                  className="rounded-xl border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreatingPage}
+                  className="rounded-xl bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white hover:bg-[#3d64f5] disabled:opacity-60"
+                >
+                  {isCreatingPage ? "Đang tạo..." : "Tạo trang"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

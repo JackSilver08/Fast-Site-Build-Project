@@ -860,7 +860,7 @@ export function BuilderWorkspace({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           {viewMode === "edit" && (
-            <StudioCanvasWorkspace key={activePage.documentId} pageId={activePage.documentId} title={activePage.title} legacyData={data as unknown as LegacyPageData} onDocumentChange={handleEditorChange} />
+            <StudioCanvasWorkspace key={activePage.documentId} projectId={projectId} pageId={activePage.documentId} title={activePage.title} legacyData={data as unknown as LegacyPageData} onDocumentChange={handleEditorChange} />
           )}
           {viewMode === "preview" && (
             <div className="flex h-full flex-col bg-slate-900">

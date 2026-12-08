@@ -65,7 +65,10 @@ export type NavLinkProps = z.infer<typeof NavLinkPropsSchema>;
 export const HeaderNavbarPropsSchema = z.object({
   id: z.string().optional(),
   brandText: z.string().min(1).max(80),
+  logoSrc: z.string().max(500).optional(),
+  logoAlt: z.string().max(120).optional(),
   layout: z.enum(["left-right", "left-center", "stacked"]).default("left-right"),
+  navPosition: z.enum(["left", "center", "right"]).default("right"),
   sticky: z.boolean().default(true),
   themeTone: z.enum(["light", "dark"]).default("light"),
   visualStyle: ElementVisualStyleSchema.optional(),

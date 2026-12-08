@@ -116,6 +116,7 @@ const SHAPE_ACTIONS: Array<{
 
 function DesignModal({
   node,
+  projectId,
   onClose,
   onUpdateProps,
   onUpdateStyle,
@@ -124,6 +125,7 @@ function DesignModal({
   onAddItem,
 }: {
   node: CanvasDocument["nodes"][string];
+  projectId: string;
   onClose: () => void;
   onUpdateProps: (nodeId: NodeId, patch: DesignProps) => void;
   onUpdateStyle: (nodeId: NodeId, key: "backgroundColor" | "textColor", value: string) => void;
@@ -131,6 +133,8 @@ function DesignModal({
   onRemoveItem: (nodeId: NodeId, slot: "navItems" | "links", index: number) => void;
   onAddItem: (nodeId: NodeId, type: "HeaderNavbar" | "Footer") => void;
 }) {
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
   const isHeader = node.type === "HeaderNavbar";
   const props = asDesignProps(node.props);
   const visualStyle = asDesignProps(props.visualStyle);
@@ -138,6 +142,23 @@ function DesignModal({
   const items = asDesignSlot(props[slotName]);
   const defaultBackground = isHeader && props.themeTone === "dark" ? "#020617" : isHeader ? "#ffffff" : "#020617";
   const defaultText = isHeader && props.themeTone !== "dark" ? "#0f172a" : "#cbd5e1";
+
+  const uploadLogo = async (file: File) => {
+    setLogoError(null);
+    setIsUploadingLogo(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch(`/api/v1/projects/${projectId}/assets`, { method: "POST", body: form });
+      const result = (await response.json()) as { asset?: { url?: string }; error?: string };
+      if (!response.ok || !result.asset?.url) throw new Error(result.error || "Không thể tải logo");
+      onUpdateProps(node.id, { logoSrc: result.asset.url, logoAlt: "Logo thương hiệu" });
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : "Không thể tải logo");
+    } finally {
+      setIsUploadingLogo(false);
+    }
+  };
 
   const colorField = (label: string, key: "backgroundColor" | "textColor", fallback: string) => (
     <label className="studio-v2-design-color">
@@ -171,6 +192,28 @@ function DesignModal({
               onChange={(event) => onUpdateProps(node.id, { [isHeader ? "brandText" : "brandName"]: event.target.value })}
             />
           </label>
+          {isHeader && (
+            <div className="studio-v2-logo-upload">
+              <span>Logo thương hiệu</span>
+              <div className="studio-v2-logo-upload-row">
+                {typeof props.logoSrc === "string" && props.logoSrc ? <img src={props.logoSrc} alt="Logo hiện tại" /> : <span className="studio-v2-logo-placeholder"><BsIcon name="image" className="h-4 w-4" /></span>}
+                <label className="studio-v2-logo-button">
+                  <input type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadLogo(file); }} />
+                  <BsIcon name="upload" className="h-3.5 w-3.5" /> {isUploadingLogo ? "Đang tải..." : "Chọn logo"}
+                </label>
+                {typeof props.logoSrc === "string" && props.logoSrc ? <button type="button" className="studio-v2-logo-clear" onClick={() => onUpdateProps(node.id, { logoSrc: "" })}>Xóa</button> : null}
+              </div>
+              {logoError ? <small className="studio-v2-logo-error">{logoError}</small> : null}
+            </div>
+          )}
+          {isHeader && (
+            <label>
+              <span>Vị trí cụm nút Nav</span>
+              <select value={String(props.navPosition ?? "right")} onChange={(event) => onUpdateProps(node.id, { navPosition: event.target.value })}>
+                <option value="left">Bên trái</option><option value="center">Ở giữa</option><option value="right">Bên phải</option>
+              </select>
+            </label>
+          )}
           {!isHeader && (
             <label>
               <span>Bản quyền</span>
@@ -211,11 +254,13 @@ function DesignModal({
 }
 
 export function StudioCanvasWorkspace({
+  projectId,
   pageId,
   title,
   legacyData,
   onDocumentChange,
 }: {
+  projectId: string;
   pageId: string;
   title: string;
   legacyData: LegacyPageData;
@@ -668,6 +713,7 @@ export function StudioCanvasWorkspace({
         {designNode && isDesignNode(designNode) && (
           <DesignModal
             node={designNode}
+            projectId={projectId}
             onClose={() => setDesignModalId(null)}
             onUpdateProps={updateDesignProps}
             onUpdateStyle={updateDesignStyle}

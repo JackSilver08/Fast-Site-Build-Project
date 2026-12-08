@@ -326,6 +326,8 @@ export const headerNavbarComponent =
           ],
         }),
         brandText: { type: "text", label: "Tên thương hiệu / Logo" },
+        logoSrc: { type: "text", label: "URL logo" },
+        logoAlt: { type: "text", label: "Mô tả logo" },
         layout: {
           type: "select",
           label: "Bố cục Header",
@@ -333,6 +335,15 @@ export const headerNavbarComponent =
             { label: "Logo trái — Menu phải", value: "left-right" },
             { label: "Logo trái — Menu giữa", value: "left-center" },
             { label: "Logo trên — Menu dưới", value: "stacked" },
+          ],
+        },
+        navPosition: {
+          type: "select",
+          label: "Vị trí cụm nút Nav",
+          options: [
+            { label: "Bên trái", value: "left" },
+            { label: "Ở giữa", value: "center" },
+            { label: "Bên phải", value: "right" },
           ],
         },
         themeTone: {
@@ -363,7 +374,10 @@ export const headerNavbarComponent =
       },
       defaultProps: {
         brandText: "MyBrand",
+        logoSrc: "",
+        logoAlt: "Logo thương hiệu",
         layout: "left-right",
+        navPosition: "right",
         sticky: true,
         themeTone: "light",
         navItems: [
@@ -418,7 +432,10 @@ export const headerNavbarComponent =
       render: ({
         id,
         brandText,
+        logoSrc,
+        logoAlt,
         layout,
+        navPosition,
         sticky,
         themeTone,
         visualStyle,
@@ -441,12 +458,18 @@ export const headerNavbarComponent =
             : layout === "left-center"
               ? "items-center justify-between gap-4"
               : "items-center justify-between gap-4";
+        const effectiveNavPosition = navPosition ?? (layout === "left-center" ? "center" : "right");
         const slotWrapCls =
-          layout === "left-center"
-            ? "hidden flex-1 justify-center md:flex"
-            : layout === "stacked"
-              ? "hidden w-full justify-center md:flex"
-              : "hidden flex-1 justify-end md:flex";
+          layout === "stacked"
+            ? "hidden w-full justify-center md:flex"
+            : effectiveNavPosition === "left"
+              ? "hidden justify-start md:flex"
+              : effectiveNavPosition === "center"
+                ? "hidden absolute left-1/2 -translate-x-1/2 md:flex"
+                : "hidden ml-auto justify-end md:flex";
+        const headerContainerCls = layout === "stacked"
+          ? `mx-auto flex max-w-6xl px-6 py-3.5 ${containerLayoutCls}`
+          : `relative mx-auto flex max-w-6xl px-6 py-3.5 ${containerLayoutCls}`;
 
         return (
           <header
@@ -460,16 +483,15 @@ export const headerNavbarComponent =
                 : "border-slate-200 bg-white/95 text-slate-900"
             }`}
           >
-            <div
-              className={`mx-auto flex max-w-6xl px-6 py-3.5 ${containerLayoutCls}`}
-            >
+            <div className={headerContainerCls}>
               <a
                 href="#"
                 onClick={(e) => {
                   if (puck.isEditing) e.preventDefault();
                 }}
-                className="shrink-0 text-lg font-bold tracking-tight"
+                className="flex shrink-0 items-center gap-2 text-lg font-bold tracking-tight"
               >
+                {logoSrc ? <img src={logoSrc} alt={logoAlt || "Logo thương hiệu"} className="h-8 w-8 shrink-0 object-contain" /> : null}
                 <InlineText
                   value={brandText}
                   isEditing={puck.isEditing}

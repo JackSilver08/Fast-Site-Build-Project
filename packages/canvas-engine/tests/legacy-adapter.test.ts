@@ -25,6 +25,7 @@ test("legacy Puck data migrates into a valid flow/freeform document tree", () =>
     w: 100,
     h: 80,
     rotate: 0,
+    zIndex: 0,
   });
 });
 
@@ -72,5 +73,6 @@ test("preserves an uploaded ImageBlock as a freeform node with editable corners"
     w: 320,
     h: 220,
     rotate: 0,
+    zIndex: 0,
   });
 });

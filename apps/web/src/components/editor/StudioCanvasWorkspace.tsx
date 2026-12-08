@@ -794,7 +794,11 @@ export function StudioCanvasWorkspace({
 
   useEffect(() => {
     if (!contextMenu) return;
-    const close = () => setContextMenu(null);
+    const close = (event: Event) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-studio-control]")) return;
+      setContextMenu(null);
+    };
     document.addEventListener("pointerdown", close);
     window.addEventListener("blur", close);
     return () => {
@@ -1093,7 +1097,8 @@ export function StudioCanvasWorkspace({
             className="studio-v2-context-menu"
             data-studio-control
             style={{ left: contextMenu.x, top: contextMenu.y }}
-            onPointerDown={(event) => event.stopPropagation()}
+            onPointerDownCapture={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="studio-v2-context-menu-title">{nodeLabel(snapshot.document.nodes[contextMenu.nodeId]!)}</div>
             <button type="button" onClick={() => arrangeNode(contextMenu.nodeId, "front")}><BsIcon name="arrow-bar-up" className="h-3.5 w-3.5" /> Lên trên cùng</button>

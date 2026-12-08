@@ -103,6 +103,7 @@ export function canvasDocumentToLegacyPuck(document: CanvasDocument): LegacyPage
         w: node.layout.frame.width,
         h: node.layout.frame.height,
         rotate: node.layout.frame.rotation,
+        zIndex: node.layout.frame.zIndex,
       };
     }
     props.id = props.id ?? node.id;

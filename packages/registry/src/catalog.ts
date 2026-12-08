@@ -67,6 +67,8 @@ export const HeaderNavbarPropsSchema = z.object({
   brandText: z.string().min(1).max(80),
   logoSrc: z.string().max(500).optional(),
   logoAlt: z.string().max(120).optional(),
+  desktopBackgroundImage: z.string().max(500).optional(),
+  mobileBackgroundImage: z.string().max(500).optional(),
   layout: z.enum(["left-right", "left-center", "stacked"]).default("left-right"),
   navPosition: z.enum(["left", "center", "right"]).default("right"),
   sticky: z.boolean().default(true),

@@ -328,6 +328,8 @@ export const headerNavbarComponent =
         brandText: { type: "text", label: "Tên thương hiệu / Logo" },
         logoSrc: { type: "text", label: "URL logo" },
         logoAlt: { type: "text", label: "Mô tả logo" },
+        desktopBackgroundImage: { type: "text", label: "Ảnh nền Header desktop" },
+        mobileBackgroundImage: { type: "text", label: "Ảnh nền Sidebar mobile" },
         layout: {
           type: "select",
           label: "Bố cục Header",
@@ -376,6 +378,8 @@ export const headerNavbarComponent =
         brandText: "MyBrand",
         logoSrc: "",
         logoAlt: "Logo thương hiệu",
+        desktopBackgroundImage: "",
+        mobileBackgroundImage: "",
         layout: "left-right",
         navPosition: "right",
         sticky: true,
@@ -434,6 +438,8 @@ export const headerNavbarComponent =
         brandText,
         logoSrc,
         logoAlt,
+        desktopBackgroundImage,
+        mobileBackgroundImage,
         layout,
         navPosition,
         sticky,
@@ -446,12 +452,20 @@ export const headerNavbarComponent =
       }) => {
         const [mobileOpen, setMobileOpen] = useState(false);
         const isDark = themeTone === "dark";
-        const customStyle = buildBlockRootStyle({
+        const customStyle = {
+          ...buildBlockRootStyle({
           visualStyle,
           frame,
           layer,
           isEditing: puck.isEditing,
-        });
+          }),
+          ...(desktopBackgroundImage ? {
+            backgroundImage: `url("${desktopBackgroundImage}")`,
+            backgroundSize: "cover",
+            backgroundPosition: "center",
+            backgroundRepeat: "no-repeat",
+          } : {}),
+        };
         const containerLayoutCls =
           layout === "stacked"
             ? "flex-col items-center gap-3"
@@ -460,13 +474,13 @@ export const headerNavbarComponent =
               : "items-center justify-between gap-4";
         const effectiveNavPosition = navPosition ?? (layout === "left-center" ? "center" : "right");
         const slotWrapCls =
-          layout === "stacked"
-            ? "hidden w-full justify-center md:flex"
+              layout === "stacked"
+            ? "studio-header-nav studio-header-nav-stacked w-full justify-center"
             : effectiveNavPosition === "left"
-              ? "hidden justify-start md:flex"
+              ? "studio-header-nav justify-start"
               : effectiveNavPosition === "center"
-                ? "hidden absolute left-1/2 -translate-x-1/2 md:flex"
-                : "hidden ml-auto justify-end md:flex";
+                ? "studio-header-nav studio-header-nav-center absolute left-1/2 -translate-x-1/2"
+                : "studio-header-nav ml-auto justify-end";
         const headerContainerCls = layout === "stacked"
           ? `mx-auto flex max-w-6xl px-6 py-3.5 ${containerLayoutCls}`
           : `relative mx-auto flex max-w-6xl px-6 py-3.5 ${containerLayoutCls}`;
@@ -475,7 +489,7 @@ export const headerNavbarComponent =
           <header
             id={id}
             style={customStyle}
-            className={`w-full border-b ${
+            className={`studio-header-responsive relative w-full border-b ${
               sticky ? "sticky top-0 z-30 backdrop-blur-md" : ""
             } ${
               isDark
@@ -515,21 +529,31 @@ export const headerNavbarComponent =
                 onClick={() => {
                   if (!puck.isEditing) setMobileOpen((prev) => !prev);
                 }}
-                className="inline-flex items-center rounded-lg border border-slate-300/60 px-2.5 py-1.5 text-xs font-medium md:hidden"
+                className="studio-header-menu-button inline-flex items-center rounded-lg border border-slate-300/60 px-2.5 py-1.5 text-xs font-medium"
+                aria-expanded={mobileOpen}
+                aria-controls={`header-mobile-menu-${id}`}
               >
-                Menu
+                {mobileOpen ? "×" : "☰"}
               </button>
             </div>
 
-            <div
+            {mobileOpen && <button type="button" aria-label="Đóng menu" className="studio-header-drawer-backdrop" onClick={() => setMobileOpen(false)} />}
+            <aside
+              id={`header-mobile-menu-${id}`}
               data-mobile-menu-panel={id}
-              className={`${mobileOpen ? "block" : "hidden"} border-t border-slate-200/30 px-6 py-3 md:hidden`}
+              aria-hidden={!mobileOpen}
+              className="studio-header-drawer"
+              style={mobileBackgroundImage ? { backgroundImage: `url("${mobileBackgroundImage}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
+              onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMobileOpen(false); }}
             >
-              <NavItems
-                className="flex flex-col gap-2"
-                minEmptyHeight={puck.isEditing ? 36 : 0}
-              />
-            </div>
+              <div className="studio-header-drawer-inner">
+                <div className="studio-header-drawer-brand">
+                  {logoSrc ? <img src={logoSrc} alt={logoAlt || "Logo thương hiệu"} className="h-8 w-8 object-contain" /> : null}
+                  <span>{brandText}</span>
+                </div>
+                <NavItems className="flex flex-col gap-2" minEmptyHeight={puck.isEditing ? 36 : 0} />
+              </div>
+            </aside>
           </header>
         );
       },

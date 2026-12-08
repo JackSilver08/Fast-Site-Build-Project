@@ -134,6 +134,7 @@ function DesignModal({
   onAddItem: (nodeId: NodeId, type: "HeaderNavbar" | "Footer") => void;
 }) {
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [uploadingBackground, setUploadingBackground] = useState<"desktop" | "mobile" | null>(null);
   const [logoError, setLogoError] = useState<string | null>(null);
   const isHeader = node.type === "HeaderNavbar";
   const props = asDesignProps(node.props);
@@ -157,6 +158,23 @@ function DesignModal({
       setLogoError(error instanceof Error ? error.message : "Không thể tải logo");
     } finally {
       setIsUploadingLogo(false);
+    }
+  };
+
+  const uploadBackground = async (file: File, target: "desktopBackgroundImage" | "mobileBackgroundImage") => {
+    setLogoError(null);
+    setUploadingBackground(target === "desktopBackgroundImage" ? "desktop" : "mobile");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch(`/api/v1/projects/${projectId}/assets`, { method: "POST", body: form });
+      const result = (await response.json()) as { asset?: { url?: string }; error?: string };
+      if (!response.ok || !result.asset?.url) throw new Error(result.error || "Không thể tải ảnh nền");
+      onUpdateProps(node.id, { [target]: result.asset.url });
+    } catch (error) {
+      setLogoError(error instanceof Error ? error.message : "Không thể tải ảnh nền");
+    } finally {
+      setUploadingBackground(null);
     }
   };
 
@@ -206,6 +224,22 @@ function DesignModal({
               {logoError ? <small className="studio-v2-logo-error">{logoError}</small> : null}
             </div>
           )}
+          {isHeader && ([
+            ["desktopBackgroundImage", "Ảnh nền Header desktop", "desktop"],
+            ["mobileBackgroundImage", "Ảnh nền Sidebar mobile", "mobile"],
+          ] as const).map(([key, label, target]) => (
+            <div className="studio-v2-logo-upload" key={key}>
+              <span>{label}</span>
+              <div className="studio-v2-logo-upload-row">
+                {typeof props[key] === "string" && props[key] ? <span className="studio-v2-background-preview" style={{ backgroundImage: `url("${props[key]}")` }} /> : <span className="studio-v2-logo-placeholder"><BsIcon name="image" className="h-4 w-4" /></span>}
+                <label className="studio-v2-logo-button">
+                  <input type="file" accept="image/*" onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadBackground(file, key); }} />
+                  <BsIcon name="upload" className="h-3.5 w-3.5" /> {uploadingBackground === target ? "Đang tải..." : "Chọn ảnh"}
+                </label>
+                {typeof props[key] === "string" && props[key] ? <button type="button" className="studio-v2-logo-clear" onClick={() => onUpdateProps(node.id, { [key]: "" })}>Xóa</button> : null}
+              </div>
+            </div>
+          ))}
           {isHeader && (
             <label>
               <span>Vị trí cụm nút Nav</span>
@@ -242,6 +276,7 @@ function DesignModal({
                 )}
                 <input type="color" title="Màu nút" value={colorInputValue(itemStyle.backgroundColor, itemFallbackBg)} onChange={(event) => onUpdateItem(node.id, slotName, index, { visualStyle: { ...itemStyle, backgroundColor: event.target.value } })} />
                 <input type="color" title="Màu chữ trên nút" value={colorInputValue(itemStyle.textColor, itemFallbackText)} onChange={(event) => onUpdateItem(node.id, slotName, index, { visualStyle: { ...itemStyle, textColor: event.target.value } })} />
+                <button type="button" className="studio-v2-design-transparent" title="Không nền" aria-label="Không nền" onClick={() => onUpdateItem(node.id, slotName, index, { visualStyle: { ...itemStyle, backgroundColor: "transparent" } })}>∅</button>
                 <button type="button" className="studio-v2-design-remove" aria-label="Xóa nút" onClick={() => onRemoveItem(node.id, slotName, index)}><BsIcon name="trash" className="h-3.5 w-3.5" /></button>
               </div>
             );

@@ -342,6 +342,9 @@ export function StudioCanvasWorkspace({
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: NodeId } | null>(null);
+  const [layerPanelOpen, setLayerPanelOpen] = useState(false);
+  const [draggedLayerId, setDraggedLayerId] = useState<NodeId | null>(null);
 
   const measureSelection = useCallback(() => {
     const artboard = artboardRef.current;
@@ -451,6 +454,35 @@ export function StudioCanvasWorkspace({
   const footerBounds = footerNodeId ? bounds[footerNodeId] : undefined;
   const isDesignNode = (node?: CanvasDocument["nodes"][string]) =>
     node?.type === "HeaderNavbar" || node?.type === "Footer";
+
+  const arrangeNode = (nodeId: NodeId, placement: "front" | "back" | "forward" | "backward") => {
+    try {
+      store.apply({ type: "node.arrange", nodeId, placement });
+    } catch {
+      // Locked nodes and invalid sibling states are rejected by the engine.
+    }
+    setContextMenu(null);
+  };
+
+  const moveLayerBefore = (draggedId: NodeId, targetId: NodeId) => {
+    if (draggedId === targetId) return;
+    const dragged = store.document.nodes[draggedId];
+    const target = store.document.nodes[targetId];
+    if (!dragged || !target || dragged.parentId !== target.parentId) return;
+    const siblings = dragged.parentId === null
+      ? store.document.rootIds
+      : store.document.nodes[dragged.parentId]?.childIds;
+    if (!siblings) return;
+    const fromIndex = siblings.indexOf(draggedId);
+    const targetIndex = siblings.indexOf(targetId);
+    if (fromIndex < 0 || targetIndex < 0) return;
+    store.apply({
+      type: "node.move",
+      nodeId: draggedId,
+      parentId: dragged.parentId,
+      index: fromIndex < targetIndex ? targetIndex - 1 : targetIndex,
+    });
+  };
 
   const updateDesignProps = (nodeId: NodeId, patch: DesignProps) => {
     const node = store.document.nodes[nodeId];
@@ -743,6 +775,11 @@ export function StudioCanvasWorkspace({
       } else if (event.key === "Escape") {
         controller.cancel();
         store.clearSelection();
+        setContextMenu(null);
+      } else if (event.altKey && event.key.toLowerCase() === "l") {
+        event.preventDefault();
+        setLayerPanelOpen((open) => !open);
+        setContextMenu(null);
       } else if ((event.key === "Delete" || event.key === "Backspace") && snapshot.selectedIds.length) {
         event.preventDefault();
         const operations = [...snapshot.selectedIds].reverse()
@@ -754,6 +791,17 @@ export function StudioCanvasWorkspace({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [controller, snapshot.selectedIds, store]);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    document.addEventListener("pointerdown", close);
+    window.addEventListener("blur", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      window.removeEventListener("blur", close);
+    };
+  }, [contextMenu]);
 
   const onDocumentChangeRef = useRef(onDocumentChange);
   onDocumentChangeRef.current = onDocumentChange;
@@ -883,6 +931,17 @@ export function StudioCanvasWorkspace({
           onPointerMoveCapture={handlePointerMove}
           onPointerUpCapture={handlePointerUp}
           onPointerCancelCapture={() => controller.cancel()}
+          onContextMenuCapture={(event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest("[data-studio-control]")) return;
+            const canvasNode = target.closest<HTMLElement>("[data-canvas-id]");
+            const nodeId = canvasNode?.dataset.canvasId;
+            if (!nodeId || !snapshot.document.nodes[nodeId]) return;
+            event.preventDefault();
+            event.stopPropagation();
+            store.select(nodeId);
+            setContextMenu({ x: event.clientX, y: event.clientY, nodeId });
+          }}
           onClickCapture={(event) => {
             const target = event.target as HTMLElement;
             if (target.closest("[data-canvas-id]")) {
@@ -981,6 +1040,70 @@ export function StudioCanvasWorkspace({
           <span>{snapshot.selectedIds.length} selected</span>
           <span>Canvas Engine V2</span>
         </div>
+        {layerPanelOpen && (
+          <aside className="studio-v2-layer-drawer" data-studio-control>
+            <div className="studio-v2-layer-drawer-header">
+              <div>
+                <strong><BsIcon name="layers" className="h-4 w-4" /> Lớp</strong>
+                <small>Kéo thả để sắp xếp thứ tự</small>
+              </div>
+              <button type="button" aria-label="Đóng bảng lớp" onClick={() => setLayerPanelOpen(false)}>
+                <BsIcon name="x-lg" className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="studio-v2-layer-drawer-list">
+              {flattenNodes(snapshot.document).map(({ id, depth }) => {
+                const node = snapshot.document.nodes[id];
+                if (!node) return null;
+                const active = snapshot.selectedIds.includes(id);
+                return (
+                  <div
+                    key={id}
+                    draggable={!node.locked}
+                    className={`studio-v2-layer-drawer-row ${active ? "is-selected" : ""} ${draggedLayerId === id ? "is-dragging" : ""}`}
+                    style={{ paddingLeft: 10 + depth * 14 }}
+                    onClick={() => store.select(id)}
+                    onDragStart={(event) => {
+                      setDraggedLayerId(id);
+                      event.dataTransfer.effectAllowed = "move";
+                      event.dataTransfer.setData("text/plain", id);
+                    }}
+                    onDragOver={(event) => {
+                      if (draggedLayerId && draggedLayerId !== id) event.preventDefault();
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      const sourceId = draggedLayerId ?? event.dataTransfer.getData("text/plain");
+                      if (sourceId) moveLayerBefore(sourceId, id);
+                      setDraggedLayerId(null);
+                    }}
+                    onDragEnd={() => setDraggedLayerId(null)}
+                  >
+                    <BsIcon name="grip-vertical" className="h-3.5 w-3.5 text-slate-500" />
+                    <span>{node.name?.trim() || nodeLabel(node)}</span>
+                    <small>{node.layout.mode === "freeform" ? `z ${node.layout.frame.zIndex}` : "flow"}</small>
+                  </div>
+                );
+              })}
+            </div>
+          </aside>
+        )}
+        {contextMenu && (
+          <div
+            className="studio-v2-context-menu"
+            data-studio-control
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <div className="studio-v2-context-menu-title">{nodeLabel(snapshot.document.nodes[contextMenu.nodeId]!)}</div>
+            <button type="button" onClick={() => arrangeNode(contextMenu.nodeId, "front")}><BsIcon name="arrow-bar-up" className="h-3.5 w-3.5" /> Lên trên cùng</button>
+            <button type="button" onClick={() => arrangeNode(contextMenu.nodeId, "forward")}><BsIcon name="arrow-up" className="h-3.5 w-3.5" /> Lên một lớp</button>
+            <button type="button" onClick={() => arrangeNode(contextMenu.nodeId, "backward")}><BsIcon name="arrow-down" className="h-3.5 w-3.5" /> Lùi một lớp</button>
+            <button type="button" onClick={() => arrangeNode(contextMenu.nodeId, "back")}><BsIcon name="arrow-bar-down" className="h-3.5 w-3.5" /> Xuống dưới cùng</button>
+            <div className="studio-v2-context-menu-divider" />
+            <button type="button" onClick={() => { setLayerPanelOpen(true); setContextMenu(null); }}><BsIcon name="layers" className="h-3.5 w-3.5" /> Mở bảng lớp <kbd>Alt L</kbd></button>
+          </div>
+        )}
       </div>
 
       <aside className="studio-v2-inspector">

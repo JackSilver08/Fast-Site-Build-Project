@@ -51,6 +51,26 @@ function nodeLabel(node: CanvasDocument["nodes"][string]): string {
   return node.name?.trim() || String(node.props.label ?? node.props.text ?? node.type);
 }
 
+type DesignProps = Record<string, unknown>;
+type DesignSlotItem = { type?: string; props?: DesignProps };
+
+function asDesignProps(value: unknown): DesignProps {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? { ...(value as DesignProps) }
+    : {};
+}
+
+function asDesignSlot(value: unknown): DesignSlotItem[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is DesignSlotItem => Boolean(item && typeof item === "object"))
+        .map((item) => ({ ...(item as DesignSlotItem), props: asDesignProps((item as DesignSlotItem).props) }))
+    : [];
+}
+
+function colorInputValue(value: unknown, fallback: string): string {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+}
+
 function flattenNodes(document: CanvasDocument, ids: NodeId[] = document.rootIds, depth = 0): Array<{ id: NodeId; depth: number }> {
   return ids.flatMap((id) => {
     const node = document.nodes[id];
@@ -94,6 +114,102 @@ const SHAPE_ACTIONS: Array<{
   { shapeType: "line", label: "Đường thẳng", icon: "dash-lg" },
 ];
 
+function DesignModal({
+  node,
+  onClose,
+  onUpdateProps,
+  onUpdateStyle,
+  onUpdateItem,
+  onRemoveItem,
+  onAddItem,
+}: {
+  node: CanvasDocument["nodes"][string];
+  onClose: () => void;
+  onUpdateProps: (nodeId: NodeId, patch: DesignProps) => void;
+  onUpdateStyle: (nodeId: NodeId, key: "backgroundColor" | "textColor", value: string) => void;
+  onUpdateItem: (nodeId: NodeId, slot: "navItems" | "links", index: number, patch: DesignProps) => void;
+  onRemoveItem: (nodeId: NodeId, slot: "navItems" | "links", index: number) => void;
+  onAddItem: (nodeId: NodeId, type: "HeaderNavbar" | "Footer") => void;
+}) {
+  const isHeader = node.type === "HeaderNavbar";
+  const props = asDesignProps(node.props);
+  const visualStyle = asDesignProps(props.visualStyle);
+  const slotName = isHeader ? "navItems" : "links";
+  const items = asDesignSlot(props[slotName]);
+  const defaultBackground = isHeader && props.themeTone === "dark" ? "#020617" : isHeader ? "#ffffff" : "#020617";
+  const defaultText = isHeader && props.themeTone !== "dark" ? "#0f172a" : "#cbd5e1";
+
+  const colorField = (label: string, key: "backgroundColor" | "textColor", fallback: string) => (
+    <label className="studio-v2-design-color">
+      <span>{label}</span>
+      <input
+        type="color"
+        value={colorInputValue(visualStyle[key], fallback)}
+        onChange={(event) => onUpdateStyle(node.id, key, event.target.value)}
+      />
+      <code>{String(visualStyle[key] ?? fallback)}</code>
+    </label>
+  );
+
+  return (
+    <div className="studio-v2-design-modal" data-studio-control>
+      <div className="studio-v2-design-modal-header">
+        <div>
+          <strong>{isHeader ? "Thiết kế Header" : "Thiết kế Footer"}</strong>
+          <small>Chỉnh nhanh giao diện giống Canva</small>
+        </div>
+        <button type="button" aria-label="Đóng bảng thiết kế" onClick={onClose}><BsIcon name="x-lg" className="h-4 w-4" /></button>
+      </div>
+      <div className="studio-v2-design-modal-body">
+        <div className="studio-v2-design-fields">
+          {colorField("Màu nền", "backgroundColor", defaultBackground)}
+          {colorField("Màu chữ", "textColor", defaultText)}
+          <label>
+            <span>{isHeader ? "Thương hiệu" : "Tên thương hiệu"}</span>
+            <input
+              value={String(props[isHeader ? "brandText" : "brandName"] ?? "")}
+              onChange={(event) => onUpdateProps(node.id, { [isHeader ? "brandText" : "brandName"]: event.target.value })}
+            />
+          </label>
+          {!isHeader && (
+            <label>
+              <span>Bản quyền</span>
+              <input value={String(props.copyright ?? "")} onChange={(event) => onUpdateProps(node.id, { copyright: event.target.value })} />
+            </label>
+          )}
+        </div>
+        <div className="studio-v2-design-items">
+          <div className="studio-v2-design-section-title"><span>{isHeader ? "Nút trên Header" : "Liên kết Footer"}</span><b>{items.length}</b></div>
+          {items.map((item, index) => {
+            const itemProps = asDesignProps(item.props);
+            const itemStyle = asDesignProps(itemProps.visualStyle);
+            const itemFallbackBg = itemProps.variant === "pill" || itemProps.variant === "primary" ? "#4f75ff" : "#ffffff";
+            const itemFallbackText = itemProps.variant === "pill" || itemProps.variant === "primary" ? "#ffffff" : "#0f172a";
+            return (
+              <div className="studio-v2-design-item" key={`${String(itemProps.id ?? index)}-${index}`}>
+                <input
+                  aria-label={`Tên ${index + 1}`}
+                  value={String(itemProps.label ?? itemProps.content ?? "")}
+                  onChange={(event) => onUpdateItem(node.id, slotName, index, item.type === "TextBlock" ? { content: event.target.value } : { label: event.target.value })}
+                />
+                {isHeader && (
+                  <select value={String(itemProps.variant ?? (item.type === "Button" ? "primary" : "link"))} onChange={(event) => onUpdateItem(node.id, slotName, index, { variant: event.target.value })}>
+                    {item.type === "Button" ? <><option value="primary">Nút màu</option><option value="secondary">Nút phụ</option><option value="outline">Viền</option></> : <><option value="link">Chữ</option><option value="pill">Pill</option><option value="outline">Viền</option></>}
+                  </select>
+                )}
+                <input type="color" title="Màu nút" value={colorInputValue(itemStyle.backgroundColor, itemFallbackBg)} onChange={(event) => onUpdateItem(node.id, slotName, index, { visualStyle: { ...itemStyle, backgroundColor: event.target.value } })} />
+                <input type="color" title="Màu chữ trên nút" value={colorInputValue(itemStyle.textColor, itemFallbackText)} onChange={(event) => onUpdateItem(node.id, slotName, index, { visualStyle: { ...itemStyle, textColor: event.target.value } })} />
+                <button type="button" className="studio-v2-design-remove" aria-label="Xóa nút" onClick={() => onRemoveItem(node.id, slotName, index)}><BsIcon name="trash" className="h-3.5 w-3.5" /></button>
+              </div>
+            );
+          })}
+          <button type="button" className="studio-v2-design-add" onClick={() => onAddItem(node.id, node.type as "HeaderNavbar" | "Footer")}><BsIcon name="plus" className="h-3.5 w-3.5" /> Thêm {isHeader ? "nút" : "liên kết"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function StudioCanvasWorkspace({
   pageId,
   title,
@@ -119,6 +235,7 @@ export function StudioCanvasWorkspace({
   const transientFrameRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [designModalId, setDesignModalId] = useState<NodeId | null>(null);
 
   const measureSelection = useCallback(() => {
     const artboard = artboardRef.current;
@@ -224,6 +341,52 @@ export function StudioCanvasWorkspace({
   const selectedBounds = selectedId ? bounds[selectedId] : undefined;
   const selectedNode = selectedId ? snapshot.document.nodes[selectedId] : undefined;
   const isFreeformSelection = selectedNode?.layout.mode === "freeform";
+  const designNode = designModalId ? snapshot.document.nodes[designModalId] : undefined;
+  const isDesignNode = (node?: CanvasDocument["nodes"][string]) =>
+    node?.type === "HeaderNavbar" || node?.type === "Footer";
+
+  const updateDesignProps = (nodeId: NodeId, patch: DesignProps) => {
+    const node = store.document.nodes[nodeId];
+    if (!node) return;
+    store.apply({ type: "node.update", nodeId, patch: { props: { ...node.props, ...patch } } });
+  };
+
+  const updateDesignStyle = (nodeId: NodeId, key: "backgroundColor" | "textColor", value: string) => {
+    const node = store.document.nodes[nodeId];
+    if (!node) return;
+    updateDesignProps(nodeId, { visualStyle: { ...asDesignProps(node.props.visualStyle), [key]: value } });
+  };
+
+  const updateDesignItem = (nodeId: NodeId, slotName: "navItems" | "links", index: number, patch: DesignProps) => {
+    const node = store.document.nodes[nodeId];
+    if (!node) return;
+    const slot = asDesignSlot(node.props[slotName]);
+    if (!slot[index]) return;
+    slot[index] = { ...slot[index], props: { ...asDesignProps(slot[index].props), ...patch } };
+    updateDesignProps(nodeId, { [slotName]: slot });
+  };
+
+  const removeDesignItem = (nodeId: NodeId, slotName: "navItems" | "links", index: number) => {
+    const node = store.document.nodes[nodeId];
+    if (!node) return;
+    const slot = asDesignSlot(node.props[slotName]);
+    slot.splice(index, 1);
+    updateDesignProps(nodeId, { [slotName]: slot });
+  };
+
+  const addDesignItem = (nodeId: NodeId, type: "HeaderNavbar" | "Footer") => {
+    const node = store.document.nodes[nodeId];
+    if (!node) return;
+    const slotName = type === "HeaderNavbar" ? "navItems" : "links";
+    const slot = asDesignSlot(node.props[slotName]);
+    slot.push({
+      type: type === "HeaderNavbar" ? "Button" : "NavLink",
+      props: type === "HeaderNavbar"
+        ? { id: `button-${crypto.randomUUID()}`, label: "Nút mới", variant: "primary", size: "md", align: "left", interactions: [] }
+        : { id: `footer-link-${crypto.randomUUID()}`, label: "Liên kết mới", href: "#", variant: "link", interactions: [] },
+    });
+    updateDesignProps(nodeId, { [slotName]: slot });
+  };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
@@ -240,6 +403,12 @@ export function StudioCanvasWorkspace({
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
     const node = snapshot.document.nodes[id];
     if (!node?.visible) return;
+    if (isDesignNode(node)) {
+      store.select(id, { additive });
+      setDesignModalId(id);
+      return;
+    }
+    setDesignModalId(null);
     if (node.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
       controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, { additive });
@@ -376,6 +545,7 @@ export function StudioCanvasWorkspace({
         store.redo();
       } else if (event.key === "Escape") {
         controller.cancel();
+        setDesignModalId(null);
         store.clearSelection();
       } else if ((event.key === "Delete" || event.key === "Backspace") && snapshot.selectedIds.length) {
         event.preventDefault();
@@ -453,7 +623,10 @@ export function StudioCanvasWorkspace({
                 key={id}
                 className={`studio-v2-layer-row ${selected ? "is-selected" : ""}`}
                 style={{ paddingLeft: 12 + depth * 14 }}
-                onClick={() => store.select(id)}
+                onClick={() => {
+                  store.select(id);
+                  setDesignModalId(isDesignNode(node) ? id : null);
+                }}
               >
                 {renamingId === id ? (
                   <input
@@ -492,6 +665,17 @@ export function StudioCanvasWorkspace({
       </aside>
 
       <div className="studio-v2-stage">
+        {designNode && isDesignNode(designNode) && (
+          <DesignModal
+            node={designNode}
+            onClose={() => setDesignModalId(null)}
+            onUpdateProps={updateDesignProps}
+            onUpdateStyle={updateDesignStyle}
+            onUpdateItem={updateDesignItem}
+            onRemoveItem={removeDesignItem}
+            onAddItem={addDesignItem}
+          />
+        )}
         <div
           ref={artboardRef}
           className="studio-v2-viewport"

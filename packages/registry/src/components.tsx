@@ -566,7 +566,10 @@ export const footerComponent = defineRegistryComponent<FooterProps>({
       >
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div>
-            <div className="text-base font-bold text-white">
+            <div
+              className="text-base font-bold"
+              style={visualStyle?.textColor ? { color: visualStyle.textColor } : undefined}
+            >
               <InlineText
                 value={brandName}
                 isEditing={puck.isEditing}

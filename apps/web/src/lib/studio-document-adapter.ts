@@ -15,7 +15,7 @@ const slotMap = new Map<string, SlotDefinition[]>(
     entry.type,
     (entry.slotFields ?? []).map((field) => ({
       field,
-      kind: entry.type === "FreeformFrame" || entry.type === "GroupBlock" ? "freeform" : "flow",
+      kind: "flow",
     })),
   ]),
 );
@@ -98,7 +98,7 @@ export function legacyPageToCanvasDocument(
     if (parentId) document.nodes[parentId]!.childIds.push(id);
     else document.rootIds.push(id);
 
-    const childIsFreeform = freeform || item.type === "FreeformFrame" || item.type === "GroupBlock";
+    const childIsFreeform = item.type === "FreeformFrame" || item.type === "GroupBlock";
     for (const slot of slotMap.get(item.type) ?? []) {
       for (const [index, child] of readSlot(props, slot.field).entries()) {
         visit(
@@ -106,7 +106,7 @@ export function legacyPageToCanvasDocument(
           id,
           slot.field,
           `${path}.${slot.field}.${index}`,
-          slot.kind === "freeform" || childIsFreeform,
+          childIsFreeform,
         );
       }
     }

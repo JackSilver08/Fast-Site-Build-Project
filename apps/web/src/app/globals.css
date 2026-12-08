@@ -612,7 +612,12 @@ body:has(#frame-root) {
   flex-direction: column;
   gap: 1.25rem;
   padding: 1.5rem;
-  background: rgb(255 255 255 / 0.88);
+  background: rgb(255 255 255 / 0.12);
+  color: var(--studio-sidebar-text, #0f172a);
+}
+.studio-header-drawer a,
+.studio-header-drawer button:not(.studio-header-drawer-backdrop) {
+  color: var(--studio-sidebar-text, #0f172a) !important;
 }
 .studio-header-drawer-brand {
   display: flex;

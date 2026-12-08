@@ -330,6 +330,8 @@ export const headerNavbarComponent =
         logoAlt: { type: "text", label: "Mô tả logo" },
         desktopBackgroundImage: { type: "text", label: "Ảnh nền Header desktop" },
         mobileBackgroundImage: { type: "text", label: "Ảnh nền Sidebar mobile" },
+        mobileMenuBackgroundColor: { type: "text", label: "Màu nền Sidebar mobile" },
+        mobileMenuTextColor: { type: "text", label: "Màu chữ Sidebar mobile" },
         layout: {
           type: "select",
           label: "Bố cục Header",
@@ -380,6 +382,8 @@ export const headerNavbarComponent =
         logoAlt: "Logo thương hiệu",
         desktopBackgroundImage: "",
         mobileBackgroundImage: "",
+        mobileMenuBackgroundColor: "#ffffff",
+        mobileMenuTextColor: "#0f172a",
         layout: "left-right",
         navPosition: "right",
         sticky: true,
@@ -440,6 +444,8 @@ export const headerNavbarComponent =
         logoAlt,
         desktopBackgroundImage,
         mobileBackgroundImage,
+        mobileMenuBackgroundColor,
+        mobileMenuTextColor,
         layout,
         navPosition,
         sticky,
@@ -543,7 +549,12 @@ export const headerNavbarComponent =
               data-mobile-menu-panel={id}
               aria-hidden={!mobileOpen}
               className="studio-header-drawer"
-              style={mobileBackgroundImage ? { backgroundImage: `url("${mobileBackgroundImage}")`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
+              style={{
+                ["--studio-sidebar-text" as string]: mobileMenuTextColor || "#0f172a",
+                backgroundColor: mobileMenuBackgroundColor || "#ffffff",
+                color: mobileMenuTextColor || "#0f172a",
+                ...(mobileBackgroundImage ? { backgroundImage: `url("${mobileBackgroundImage}")`, backgroundSize: "cover", backgroundPosition: "center" } : {}),
+              } as CSSProperties}
               onClick={(event) => { if ((event.target as HTMLElement).closest("a")) setMobileOpen(false); }}
             >
               <div className="studio-header-drawer-inner">

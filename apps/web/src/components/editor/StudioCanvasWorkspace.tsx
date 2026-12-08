@@ -179,13 +179,13 @@ function DesignModal({
     }
   };
 
-  const colorField = (label: string, key: "backgroundColor" | "textColor", fallback: string) => (
+  const colorField = (label: string, key: "backgroundColor" | "textColor" | "mobileMenuBackgroundColor" | "mobileMenuTextColor", fallback: string) => (
     <label className="studio-v2-design-color">
       <span>{label}</span>
       <input
         type="color"
         value={colorInputValue(visualStyle[key], fallback)}
-        onChange={(event) => onUpdateStyle(node.id, key, event.target.value)}
+        onChange={(event) => onUpdateProps(node.id, { [key]: event.target.value })}
       />
       <code>{String(visualStyle[key] ?? fallback)}</code>
     </label>
@@ -204,6 +204,8 @@ function DesignModal({
         <div className="studio-v2-design-fields">
           {colorField("Màu nền", "backgroundColor", defaultBackground)}
           {colorField("Màu chữ", "textColor", defaultText)}
+          {isHeader && colorField("Nền Sidebar", "mobileMenuBackgroundColor", "#ffffff")}
+          {isHeader && colorField("Chữ Sidebar", "mobileMenuTextColor", "#0f172a")}
           <label>
             <span>{isHeader ? "Thương hiệu" : "Tên thương hiệu"}</span>
             <input

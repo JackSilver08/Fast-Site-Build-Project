@@ -2,13 +2,16 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Puck, type Data, type PuckAction } from "@puckeditor/core";
+import { PuckRender, type Data } from "@builder/registry/puck";
+import { PuckRender as PuckPreviewRender, puckConfig } from "@builder/registry/puck";
+import { StudioCanvasWorkspace } from "@/components/editor/StudioCanvasWorkspace";
+import type { LegacyPageData } from "@builder/canvas-engine";
+
 import "@puckeditor/core/dist/index.css";
 import {
   DEFAULT_THEME_TOKENS,
   extractFlowTargetsFromDocument,
   GOOGLE_FONT_OPTIONS,
-  PuckRender,
   puckConfig,
   setFlowEditorContext,
   type CanonicalPuckData,
@@ -1012,130 +1015,13 @@ export function BuilderWorkspace({
           )}
 
           {viewMode === "edit" && (
-            <div className="hidden items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px] sm:flex">
-              <button
-                type="button"
-                onClick={() => setShowGrid((prev) => !prev)}
-                title="Bật/tắt lưới căn chỉnh (20px) trong khung tự do"
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                  showGrid
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <BsIcon name="grid-3x3" className="h-3 w-3" />
-                Lưới
-              </button>
-              <button
-                type="button"
-                onClick={() => setSnapEnabled((prev) => !prev)}
-                title="Bật/tắt đường căn & bắt dính thông minh khi kéo"
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                  snapEnabled
-                    ? "bg-pink-600 text-white"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <BsIcon name="magnet" className="h-3 w-3" />
-                Snap
-              </button>
-            </div>
-          )}
-
-          {/* Segmented Mode Switcher: Edit | Preview | Code */}
-          <div className="flex items-center rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setViewMode("edit")}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                viewMode === "edit"
-                  ? "bg-[#4f75ff] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <BsIcon name="pencil" className="h-3 w-3" />
-              Thiết kế
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                syncSnapshotToReact();
-                setPreviewRoute(activePage.route);
-                setViewMode("preview");
-              }}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                viewMode === "preview"
-                  ? "bg-[#4f75ff] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <BsIcon name="eye" className="h-3 w-3" />
-              Xem trước
-            </button>
-            <button
-              type="button"
-              onClick={() => void openCodeView()}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                viewMode === "code"
-                  ? "bg-[#4f75ff] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <BsIcon name="code-slash" className="h-3 w-3" />
-              Code
-            </button>
-          </div>
-
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => void handleExportZip()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
-          >
-            <BsIcon name="download" className="h-3 w-3" />
-            {isExporting ? "Đóng gói..." : "Tải ZIP"}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowAiPanel((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-          >
-            <BsIcon name="stars" className="h-3 w-3 text-[#4f75ff]" />
-            <span className="hidden lg:inline">AI</span>
-          </button>
-        </div>
-      </header>
-
-      {exportError && (
-        <div className="flex items-center justify-between bg-red-600 px-4 py-1.5 text-xs font-medium text-white">
-          <span>Lỗi Export ZIP: {exportError}</span>
-          <button type="button" onClick={() => setExportError(null)}>
-            <BsIcon name="x-lg" className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Main Stage */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
-          {viewMode === "edit" && (
-            <WorkspaceThemeContext.Provider value={theme}>
-              <CanvasOverlayContext.Provider value={canvasOverlayValue}>
-                <Puck
-                  key={activePage.documentId}
-                  config={puckConfig}
-                  data={data}
-                  height="100%"
-                  headerTitle={`${activePage.title} (${activePage.route})`}
-                  plugins={canvaPlugins}
-                  iframe={PUCK_IFRAME_CONFIG}
-                  onChange={handleEditorChange}
-                  onAction={handlePuckAction}
-                  overrides={puckOverrides}
-                />
-              </CanvasOverlayContext.Provider>
-            </WorkspaceThemeContext.Provider>
+            <StudioCanvasWorkspace
+              key={activePage.documentId}
+              pageId={activePage.documentId}
+              title={activePage.title}
+              legacyData={data as unknown as LegacyPageData}
+              onDocumentChange={handleEditorChange}
+            />
           )}
 
           {viewMode === "preview" && (
@@ -1216,7 +1102,7 @@ export function BuilderWorkspace({
                         : "w-full max-w-6xl"
                   }`}
                 >
-                  <PuckRender
+                  <PuckPreviewRender
                     config={puckConfig}
                     data={
                       activePreviewPage.id === activePage.id

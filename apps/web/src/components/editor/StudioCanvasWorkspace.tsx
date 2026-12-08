@@ -662,7 +662,7 @@ export function StudioCanvasWorkspace({
         name: labels[shapeType],
         props: {
           shapeType,
-          visualStyle: { backgroundColor: "#4f75ff", borderRadius: shapeType === "pill" ? "999px" : "12px" },
+          visualStyle: { backgroundColor: "#4f75ff" },
         },
         frame: { x: 120, y: 120, width: shapeType === "line" ? 220 : 180, height: shapeType === "line" ? 8 : 120, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
       }),
@@ -706,7 +706,7 @@ export function StudioCanvasWorkspace({
             cropZoom: 1,
             focusX: 50,
             focusY: 50,
-            visualStyle: { borderRadius: "12px" },
+            visualStyle: {},
           },
           frame: {
             x: 120,

@@ -1550,6 +1550,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
     defaultProps: {
       src: "/images/builder-illustration.png",
       alt: "Hình minh họa website",
+      rounded: "none",
       layerMode: "flow",
       anchor: "center",
       widthPercent: 100,
@@ -2733,10 +2734,6 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
       label: "",
       visualStyle: {
         backgroundColor: "#e0e7ff",
-        radiusTL: 16,
-        radiusTR: 16,
-        radiusBR: 16,
-        radiusBL: 16,
       },
     },
     render: ({ id, shapeType, label, visualStyle, frame, layer, puck }) => {

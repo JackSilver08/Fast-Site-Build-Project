@@ -9,8 +9,7 @@ import {
   type NodeId,
   type LegacyPageData,
 } from "@builder/canvas-engine";
-import { PuckRender, puckConfig } from "@builder/registry/puck";
-import { FreeformParentProvider } from "@builder/registry/puck";
+import { PuckRender, puckConfig, FreeformParentProvider } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
 import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
@@ -176,7 +175,8 @@ export function StudioCanvasWorkspace({
     event.stopPropagation();
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
     const node = snapshot.document.nodes[id];
-    if (node?.layout.mode === "freeform" && !node.locked) {
+    if (!node?.visible) return;
+    if (node.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
       controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, { additive });
     } else {
@@ -243,6 +243,9 @@ export function StudioCanvasWorkspace({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [controller, snapshot.selectedIds, store]);
 
+  const onDocumentChangeRef = useRef(onDocumentChange);
+  onDocumentChangeRef.current = onDocumentChange;
+
   useEffect(() => {
     let isInitialSnapshot = true;
     const unsubscribe = store.subscribe((next) => {
@@ -251,10 +254,10 @@ export function StudioCanvasWorkspace({
         return;
       }
       const converted = canvasDocumentToLegacyPuck(next.document);
-      onDocumentChange(converted as unknown as Data);
+      onDocumentChangeRef.current(converted as unknown as Data);
     });
     return unsubscribe;
-  }, [store, onDocumentChange]);
+  }, [store]);
 
   const legacyRenderData = canvasDocumentToLegacyPuck(snapshot.document) as unknown as Data;
   const allNodes = flattenNodes(snapshot.document);

@@ -1,31 +1,49 @@
 # Canvas Engine V2 rollout
 
-Canvas Engine V2 is enabled by default in the editor. The current production
-editor still uses Puck as the document renderer, while V2 owns the interaction
-contract around freeform frames, selection, snapping and transient history.
+**Current checkpoint: StudioCanvas Authority cutover PR #2 (08 Dec 2026)**
 
-## Feature flag
+Edit mode has been moved to a host-owned React workspace on the feature branch. Puck Editor is no longer the intended interaction surface. Puck remains for registry/schema, React rendering, Preview, legacy data compatibility, and the existing export path.
 
-Set `NEXT_PUBLIC_CANVAS_ENGINE_V2=false` and restart the web process to disable
-the V2 transform/marquee overlays. Puck's legacy component overlay remains
-available as the rollback path. Unset the variable (or set it to `true`) to
-enable V2 again.
+## Current architecture boundary
 
-## Safe rollout checklist
+- `StudioCanvasWorkspace` owns the active editing surface in the host DOM.
+- `EditorStore` owns the canonical Canvas document, selection, and committed operation history.
+- `data-canvas-id` is the DOM-to-node identity bridge used by host pointer targeting.
+- Flow nodes, including Header/Footer, remain Flow layout objects but use the same host selection path as Freeform nodes.
+- Nodes with legacy frame data are migrated to Freeform; catalog slots and original props are retained through the legacy adapter.
+- Canvas changes are serialized back to the old document contract for current autosave, Preview, and export integration.
 
-1. Run Canvas Engine typecheck and unit tests.
-2. Run web and registry typechecks and the web production build.
-3. Verify a freeform shape can be inserted, moved, resized, rotated, multi-selected and cancelled.
-4. Verify preview/autosave does not persist transient pointer frames.
-5. Verify undo restores one committed interaction transaction.
-6. If a runtime regression is found, set the flag to `false`, restart, preserve the document, and investigate from the saved Puck data.
+## Implemented in this checkpoint
+
+- Dedicated host-owned Edit workspace, Layers panel, Inspector and selection outlines.
+- Canvas Engine-backed selection, operation commits, Undo/Redo, lock/visibility and delete.
+- Initial Freeform drag and discrete rotate action.
+- Legacy-to-Canvas adapter with migration tests.
+- CI: Canvas Engine typecheck/tests, Registry typecheck, Studio migration tests, Web typecheck.
+
+## Still required before production rollout
+
+- Eight-direction resize handles and continuous rotation handle.
+- Multi-selection transforms, marquee selection and snap guide rendering.
+- Viewport pan/zoom and Desktop/Tablet/Mobile edit artboards.
+- Component-library insertion and drag-in, group/ungroup, robust Layer Panel reorder.
+- Schema-driven inspector and inline text editing.
+- Browser checks for saved legacy pages, nested Puck slots, FreeformFrame context, DOM identity mapping, autosave/reload, Preview and ZIP export.
+- Production build and browser end-to-end test suite.
+
+## Feature flag and rollback
+
+This branch replaces the Edit surface through the Studio workspace. Do not roll back by reintroducing Puck overlays alongside Canvas interactions. If the new surface must be disabled, use a single feature-level switch to restore the prior editor as a whole; never allow both interaction authorities to be active simultaneously. The legacy data adapter and stored document format remain the rollback boundary.
 
 ## Verification commands
 
-```text
+```bash
 pnpm --filter @builder/canvas-engine typecheck
 pnpm --filter @builder/canvas-engine test
 pnpm --filter @builder/registry typecheck
+pnpm --filter @builder/web test:studio-canvas
 pnpm --filter @builder/web typecheck
 pnpm --filter @builder/web build
 ```
+
+CI run for the Studio Canvas branch currently verifies the first five commands. The production build and browser interaction checks remain outstanding.

@@ -1,0 +1,59 @@
+name: Studio Canvas
+
+on:
+  push:
+    branches:
+      - main
+      - feat/studio-canvas-authority
+    paths:
+      - "apps/web/src/components/BuilderWorkspace.tsx"
+      - "apps/web/src/components/editor/StudioCanvasWorkspace.tsx"
+      - "apps/web/src/components/editor/studio-canvas.css"
+      - "apps/web/src/lib/studio-document-adapter.ts"
+      - "apps/web/src/lib/studio-document-adapter.test.ts"
+      - "apps/web/package.json"
+      - "packages/canvas-engine/**"
+      - "packages/registry/**"
+      - ".github/workflows/studio-canvas.yml"
+      - "pnpm-lock.yaml"
+  pull_request:
+    paths:
+      - "apps/web/src/components/BuilderWorkspace.tsx"
+      - "apps/web/src/components/editor/StudioCanvasWorkspace.tsx"
+      - "apps/web/src/components/editor/studio-canvas.css"
+      - "apps/web/src/lib/studio-document-adapter.ts"
+      - "apps/web/src/lib/studio-document-adapter.test.ts"
+      - "apps/web/package.json"
+      - "packages/canvas-engine/**"
+      - "packages/registry/**"
+      - ".github/workflows/studio-canvas.yml"
+      - "pnpm-lock.yaml"
+
+jobs:
+  studio-canvas:
+    name: Studio Canvas typecheck and migration tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Canvas Engine typecheck and tests
+        run: |
+          pnpm --filter @builder/canvas-engine typecheck
+          pnpm --filter @builder/canvas-engine test
+      - name: Registry typecheck
+        run: pnpm --filter @builder/registry typecheck
+      - name: Studio migration tests
+        run: pnpm --filter @builder/web test:studio-canvas
+      - name: Web application typecheck
+        run: pnpm --filter @builder/web typecheck

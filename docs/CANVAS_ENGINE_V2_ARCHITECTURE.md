@@ -1,18 +1,18 @@
 # Canvas Engine V2: Object-first Website Editor
 
-**Status:** Architecture proposal  
+**Status:** Phase 1 implementation in PR #2; browser interaction verification still required  
 **Date:** 2026-12-08  
 **Decision:** Stop extending the current Puck editing interaction layer. Build a dedicated canvas engine while preserving the current component registry, renderer, export pipeline, and legacy document reader.
 
 ## 1. Why a new engine
 
-The current editor uses Puck as both the document model and the interactive editing surface. The project adds custom pointer overlays, frame coordinates, freeform containers, and layer metadata around Puck selection and drag behavior.
+The original editor used Puck as both the document model and the interactive editing surface. Custom pointer overlays, frame coordinates, freeform containers, and layer metadata were layered around Puck selection and drag behavior.
 
-This creates two competing interaction systems:
-- Puck controls component selection, drag/drop, zones, permissions, and component overlays.
-- Custom overlays control freeform movement, resize, rotation, snapping, and selection affordances.
+This created two competing interaction systems:
+- Puck controlled component selection, drag/drop, zones, permissions, and component overlays.
+- Custom overlays controlled freeform movement, resize, rotation, snapping, and selection affordances.
 
-The result is that the same object behaves differently depending on its parent zone. Ordinary flow components and freeform objects have different drag paths. The editor is difficult to make consistent by adding more pointer handlers.
+The initial V2 cutover moves editing to a host-owned React surface. Puck Editor overlays and iframe selection are no longer the editor interaction authority. Puck remains as the component renderer, preview renderer, and legacy document/export compatibility layer.
 
 **V2 principle:** a design object has one selection model and one transform model. Its layout mode controls how its position is interpreted, not which interaction system owns it.
 
@@ -363,7 +363,57 @@ Do not delete or rewrite existing Puck data in place.
 - Unknown legacy props are preserved.
 - Rollback to legacy reader does not mutate original data.
 
-## 13. Engineering rules
+## 13. StudioCanvas authority boundary
+
+The editor interaction surface is a React tree owned by the Web application, not the Puck Editor iframe.
+
+```text
+BuilderWorkspace
+├── Header / page controls / view switcher
+├── StudioCanvasWorkspace
+│   ├── Artboard rendered in host DOM
+│   ├── CanvasDocument + EditorStore
+│   ├── DOM identity: data-canvas-id
+│   ├── Selection layer
+│   ├── Pointer Interaction Controller
+│   ├── Layers panel
+│   └── Inspector
+└── Puck Preview / existing Code Preview / Export actions
+
+Puck responsibilities
+├── Component registry and schemas
+├── React renderer (host DOM and preview)
+├── Existing HTML/CSS export compatibility
+└── Legacy Puck document reader/writer adapter
+```
+
+### 13.1 Single authority rules
+
+- Canvas Engine owns selected IDs, document mutations, operation history, lock/visibility state, and canonical Flow/Freeform layout.
+- Host DOM elements expose stable `data-canvas-id` and `data-canvas-type` identity. Pointer targeting must resolve IDs through those attributes, never through Puck's internal selector helpers.
+- Puck Editor overlays, Puck selection APIs, and iframe pointer events are not used by StudioCanvasWorkspace.
+- Flow nodes such as Header, navigation, sections, and Footer are selected through the same host-level identity path as Freeform nodes. Their layout semantics remain Flow; selecting them must not require an absolute frame.
+- PuckRender remains a renderer, not an interaction store. Its rendered markup is decorated with the canonical Canvas identity and geometry metadata by the host adapter.
+- Legacy persistence is a boundary adapter only. Convert CanvasDocument to the existing Puck-shaped document when calling existing autosave/preview/export endpoints. Never read back selection or live geometry from Puck.
+- AI operations, pointer gestures, inspector changes, layer actions, and future insertion tools must dispatch Canvas Operations through EditorStore.
+
+### 13.2 Current implementation checkpoint
+
+Implemented in the Studio Canvas authority PR:
+- A standalone `StudioCanvasWorkspace` host surface mounted for Edit mode.
+- Puck Editor is removed from the Edit surface; PuckRender is retained for Preview and host-side component rendering.
+- EditorStore owns document, selection, undo/redo, and mutation state for the active page.
+- Host-level pointer selection targets `data-canvas-id`. Initial freeform drag, rotate action, layer panel, inspector, visibility/lock, and delete handling are wired to Canvas Engine.
+- A catalog-slot adapter converts legacy Puck page data to a CanvasDocument while preserving component props. Header/Footer and normal section trees remain Flow. Nodes with legacy frames become Freeform.
+- Canvas changes are serialized back through the legacy adapter so existing autosave and downstream export contracts can be retained without a database migration.
+
+Not yet complete or verified:
+- Dedicated eight-handle resize and rotation handles, marquee selection, snapping guides, viewport pan/zoom, and responsive artboard switching are not yet fully wired into this first Studio surface.
+- Component library drag-in and rich insertion UX need to be migrated to Canvas operations.
+- Full browser verification is still required for nested slots, FreeformFrame contexts, IDs in PuckRender markup, editing existing saved pages, autosave, preview, ZIP export, and mobile/tablet layouts.
+- Build and browser interaction checks are required before calling the editor cutover production-ready.
+
+## 14. Engineering rules
 
 - No new interaction handlers inside every component. One canvas interaction controller owns gestures.
 - No direct mutation of document objects.
@@ -371,4 +421,4 @@ Do not delete or rewrite existing Puck data in place.
 - No arbitrary absolute positioning for flow content.
 - No destructive migration.
 - A feature is not complete because its control is visible. It requires end-to-end behavior and an automated test.
-- Do not make V2 the default until typecheck, build, unit tests, and browser interaction tests pass.
+- Do not call the Studio Canvas cutover production-ready until typecheck, build, unit tests, and browser interaction tests pass.

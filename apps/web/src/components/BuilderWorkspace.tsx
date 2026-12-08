@@ -1,29 +1,22 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Puck, type Data, type PuckAction } from "@puckeditor/core";
-import "@puckeditor/core/dist/index.css";
+import type { Data } from "@puckeditor/core";
+import { StudioCanvasWorkspace } from "@/components/editor/StudioCanvasWorkspace";
+import type { LegacyPageData } from "@builder/canvas-engine";
 import {
   DEFAULT_THEME_TOKENS,
   extractFlowTargetsFromDocument,
   GOOGLE_FONT_OPTIONS,
-  PuckRender,
+  PuckRender as PuckPreviewRender,
   puckConfig,
   setFlowEditorContext,
   type CanonicalPuckData,
   type PreviewRuntimeHandlers,
   type ThemeTokens,
 } from "@builder/registry/puck";
-import { FloatingComponentOverlay } from "@/components/editor/FloatingToolbar";
-import { GroupedInspector } from "@/components/editor/GroupedInspector";
-import { CanvasMarqueeSelection } from "@/components/editor/CanvasMarqueeSelection";
-import { createCanvaPlugins } from "@/components/editor/CanvaLeftRail";
 import { BsIcon } from "@/components/editor/bs-icons";
-import {
-  CanvasOverlayContext,
-  useCanvasOverlay,
-} from "@/components/editor/CanvasOverlayState";
 
 export interface WorkspacePageItem {
   id: string;
@@ -42,120 +35,9 @@ interface BuilderWorkspaceProps {
   initialPages: WorkspacePageItem[];
 }
 
-const PUCK_IFRAME_CONFIG = {
-  enabled: true,
-  waitForStyles: false,
-  syncHostStyles: true,
-} as const;
-
-// Rollout switch: keep the legacy Puck overlay available for an immediate,
-// configuration-only rollback while Canvas Engine V2 is being adopted.
-const CANVAS_ENGINE_V2_ENABLED = process.env.NEXT_PUBLIC_CANVAS_ENGINE_V2 !== "false";
-
 const GOOGLE_FONTS_HREF = `https://fonts.googleapis.com/css2?${GOOGLE_FONT_OPTIONS.map(
   (f) => `family=${encodeURIComponent(f.value).replace(/%20/g, "+")}:wght@400;500;600;700;800`
 ).join("&")}&display=swap`;
-
-const WorkspaceThemeContext = createContext<ThemeTokens>(DEFAULT_THEME_TOKENS);
-
-function IframeThemeSync({
-  document: iframeDoc,
-  children,
-}: {
-  document?: Document;
-  children: ReactNode;
-}) {
-  const theme = useContext(WorkspaceThemeContext);
-  const { showGrid, libraryDragType, setLibraryDragType } = useCanvasOverlay();
-
-  useEffect(() => {
-    const doc = iframeDoc;
-    if (!doc?.head) return;
-
-    const fontLinkId = "canva-builder-google-fonts";
-    if (!doc.getElementById(fontLinkId)) {
-      const link = doc.createElement("link");
-      link.id = fontLinkId;
-      link.rel = "stylesheet";
-      link.href = GOOGLE_FONTS_HREF;
-      doc.head.appendChild(link);
-    }
-
-    const themeStyleId = "canva-builder-theme-tokens";
-    let styleEl = doc.getElementById(themeStyleId) as HTMLStyleElement | null;
-    if (!styleEl) {
-      styleEl = doc.createElement("style");
-      styleEl.id = themeStyleId;
-      doc.head.appendChild(styleEl);
-    }
-
-    const gridRules = showGrid
-      ? `
-      [data-freeform-frame], .canva-freeform-slot {
-        background-image: linear-gradient(to right, rgba(99, 102, 241, 0.14) 1px, transparent 1px),
-                          linear-gradient(to bottom, rgba(99, 102, 241, 0.14) 1px, transparent 1px) !important;
-        background-size: 20px 20px !important;
-      }`
-      : "";
-
-    styleEl.textContent = `
-      :root {
-        --primary-color: ${theme.primaryColor};
-        --bg-color: ${theme.backgroundColor};
-        --text-color: ${theme.textColor};
-        --font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
-        --radius: ${theme.borderRadius};
-      }
-      html {
-        overflow-x: hidden !important;
-        scrollbar-gutter: stable;
-      }
-      body {
-        font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
-        background-color: ${theme.backgroundColor};
-        color: ${theme.textColor};
-        overflow-x: hidden !important;
-      }
-      #frame-root {
-        position: relative;
-        padding-bottom: 64px;
-      }
-      .canva-freeform-slot { position: relative; isolation: isolate; }
-      ${gridRules}
-    `;
-  }, [iframeDoc, theme, showGrid]);
-
-  useEffect(() => {
-    const doc = iframeDoc;
-    const root = doc?.getElementById("frame-root");
-    if (!doc || !root) return;
-    const onDragOver = (event: DragEvent) => {
-      if (!libraryDragType) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    };
-    const onDrop = (event: DragEvent) => {
-      if (!libraryDragType) return;
-      event.preventDefault();
-      doc.defaultView?.parent?.dispatchEvent(new CustomEvent("canva-library-drop", {
-        detail: {
-          type: libraryDragType,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        },
-      }));
-      setLibraryDragType(null);
-    };
-    root.addEventListener("dragover", onDragOver);
-    root.addEventListener("drop", onDrop);
-    return () => {
-      root.removeEventListener("dragover", onDragOver);
-      root.removeEventListener("drop", onDrop);
-    };
-  }, [iframeDoc, libraryDragType, setLibraryDragType]);
-
-  return <>{children}</>;
-}
 
 interface CodePreviewBundle {
   htmlFiles: Array<{
@@ -238,62 +120,6 @@ export function BuilderWorkspace({
     };
   }, []);
 
-  const canvaPlugins = useMemo(
-    () =>
-      createCanvaPlugins({
-        projectId,
-        theme,
-        onChangeTheme: handleUpdateTheme,
-      }),
-    [projectId, theme, handleUpdateTheme]
-  );
-
-  const puckOverrides = useMemo(
-    () => ({
-      headerActions: () => <></>,
-      fields: ({
-        children,
-        fields,
-        itemSelector,
-        isLoading,
-      }: {
-        children: ReactNode;
-        fields: Partial<Record<string, ReactNode>>;
-        itemSelector?: { index: number; zone?: string } | null;
-        isLoading: boolean;
-      }) => (
-        <GroupedInspector
-          fields={fields}
-          itemSelector={itemSelector}
-          isLoading={isLoading}
-        >
-          {children}
-        </GroupedInspector>
-      ),
-      componentOverlay: (overlayProps: {
-        children: ReactNode;
-        hover: boolean;
-        isSelected: boolean;
-        componentId: string;
-        componentType: string;
-      }) => CANVAS_ENGINE_V2_ENABLED
-        ? <FloatingComponentOverlay {...overlayProps} />
-        : <>{overlayProps.children}</>,
-      iframe: ({
-        children,
-        document: iframeDoc,
-      }: {
-        children: ReactNode;
-        document?: Document;
-      }) => (
-        <IframeThemeSync document={iframeDoc}>
-          {children}
-          {CANVAS_ENGINE_V2_ENABLED && <CanvasMarqueeSelection />}
-        </IframeThemeSync>
-      ),
-    }),
-    []
-  );
   const [pagesList, setPagesList] = useState<WorkspacePageItem[]>(initialPages);
   const homePage =
     initialPages.find((p) => p.isHome) ?? initialPages[0]!;
@@ -334,28 +160,6 @@ export function BuilderWorkspace({
   const [exportError, setExportError] = useState<string | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
 
-  const [snapEnabled, setSnapEnabled] = useState(true);
-  const [showGrid, setShowGrid] = useState(false);
-  const [croppingId, setCroppingId] = useState<string | null>(null);
-  const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
-  const [libraryDragType, setLibraryDragType] = useState<string | null>(null);
-
-  const canvasOverlayValue = useMemo(
-    () => ({
-      snapEnabled,
-      setSnapEnabled,
-      showGrid,
-      setShowGrid,
-      croppingId,
-      setCroppingId,
-      selectedLayerIds,
-      setSelectedLayerIds,
-      libraryDragType,
-      setLibraryDragType,
-    }),
-    [snapEnabled, showGrid, croppingId, selectedLayerIds, libraryDragType]
-  );
-
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const renamePromiseRef = useRef<Promise<void> | null>(null);
 
@@ -363,7 +167,6 @@ export function BuilderWorkspace({
   const latestDataRef = useRef<Data>(activePage.dataJson);
   const lastSavedJsonRef = useRef<string>(JSON.stringify(activePage.dataJson));
   const isDirtyRef = useRef(false);
-  const transientPuckActionRef = useRef(false);
   const isSavingRef = useRef(false);
   const queuedSaveRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -507,9 +310,6 @@ export function BuilderWorkspace({
   const handleEditorChange = useCallback(
     (nextData: Data) => {
       latestDataRef.current = nextData;
-      const isTransient = transientPuckActionRef.current;
-      transientPuckActionRef.current = false;
-      if (isTransient) return;
       isDirtyRef.current = true;
 
       if (debounceTimerRef.current) {
@@ -534,10 +334,6 @@ export function BuilderWorkspace({
     },
     [persistDocument, syncFlowContextNow]
   );
-
-  const handlePuckAction = useCallback((action: PuckAction) => {
-    transientPuckActionRef.current = action.recordHistory === false;
-  }, []);
 
   useEffect(() => {
     const flushOnBackground = () => {
@@ -998,384 +794,96 @@ export function BuilderWorkspace({
         {/* Center/Right: Mode Switcher + Export + AI */}
         <div className="flex items-center gap-1.5">
           {saveError && (
-            <button
-              type="button"
-              onClick={() => {
-                isDirtyRef.current = true;
-                void persistDocument({ note: "Retry save" });
-              }}
-              className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-400 hover:bg-red-500/20"
-            >
-              <BsIcon name="exclamation-circle" className="h-3.5 w-3.5" />
-              Thử lại
+            <button type="button" onClick={() => { isDirtyRef.current = true; void persistDocument({ note: "Retry save" }); }} className="inline-flex items-center gap-1 rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1 text-[11px] font-medium text-red-400 hover:bg-red-500/20">
+              <BsIcon name="exclamation-circle" className="h-3.5 w-3.5" /> Thử lại
             </button>
           )}
 
-          {viewMode === "edit" && (
-            <div className="hidden items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px] sm:flex">
-              <button
-                type="button"
-                onClick={() => setShowGrid((prev) => !prev)}
-                title="Bật/tắt lưới căn chỉnh (20px) trong khung tự do"
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                  showGrid
-                    ? "bg-indigo-600 text-white"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <BsIcon name="grid-3x3" className="h-3 w-3" />
-                Lưới
-              </button>
-              <button
-                type="button"
-                onClick={() => setSnapEnabled((prev) => !prev)}
-                title="Bật/tắt đường căn & bắt dính thông minh khi kéo"
-                className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                  snapEnabled
-                    ? "bg-pink-600 text-white"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <BsIcon name="magnet" className="h-3 w-3" />
-                Snap
-              </button>
-            </div>
-          )}
-
-          {/* Segmented Mode Switcher: Edit | Preview | Code */}
           <div className="flex items-center rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
-            <button
-              type="button"
-              onClick={() => setViewMode("edit")}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                viewMode === "edit"
-                  ? "bg-[#4f75ff] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <BsIcon name="pencil" className="h-3 w-3" />
-              Thiết kế
+            <button type="button" onClick={() => setViewMode("edit")} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${viewMode === "edit" ? "bg-[#4f75ff] text-white" : "text-slate-400 hover:text-white"}`}>
+              <BsIcon name="pencil" className="h-3 w-3" /> Thiết kế
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                syncSnapshotToReact();
-                setPreviewRoute(activePage.route);
-                setViewMode("preview");
-              }}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                viewMode === "preview"
-                  ? "bg-[#4f75ff] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <BsIcon name="eye" className="h-3 w-3" />
-              Xem trước
+            <button type="button" onClick={() => { syncSnapshotToReact(); setPreviewRoute(activePage.route); setViewMode("preview"); }} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${viewMode === "preview" ? "bg-[#4f75ff] text-white" : "text-slate-400 hover:text-white"}`}>
+              <BsIcon name="eye" className="h-3 w-3" /> Xem trước
             </button>
-            <button
-              type="button"
-              onClick={() => void openCodeView()}
-              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
-                viewMode === "code"
-                  ? "bg-[#4f75ff] text-white"
-                  : "text-slate-400 hover:text-white"
-              }`}
-            >
-              <BsIcon name="code-slash" className="h-3 w-3" />
-              Code
+            <button type="button" onClick={() => void openCodeView()} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${viewMode === "code" ? "bg-[#4f75ff] text-white" : "text-slate-400 hover:text-white"}`}>
+              <BsIcon name="file-earmark-text" className="h-3 w-3" /> Mã nguồn
             </button>
           </div>
-
-          <button
-            type="button"
-            disabled={isExporting}
-            onClick={() => void handleExportZip()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
-          >
-            <BsIcon name="download" className="h-3 w-3" />
-            {isExporting ? "Đóng gói..." : "Tải ZIP"}
+          <button type="button" disabled={isExporting} onClick={() => void handleExportZip()} className="inline-flex items-center gap-1 rounded-md bg-[#4f75ff] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3d64f5] disabled:opacity-50">
+            <BsIcon name="download" className="h-3.5 w-3.5" /> {isExporting ? "Đang xuất..." : "Xuất ZIP"}
           </button>
-
-          <button
-            type="button"
-            onClick={() => setShowAiPanel((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-          >
-            <BsIcon name="stars" className="h-3 w-3 text-[#4f75ff]" />
-            <span className="hidden lg:inline">AI</span>
+          <button type="button" onClick={() => setShowAiPanel((prev) => !prev)} className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700">
+            <BsIcon name="stars" className="h-3 w-3 text-[#4f75ff]" /> <span className="hidden lg:inline">AI</span>
           </button>
         </div>
       </header>
 
-      {exportError && (
-        <div className="flex items-center justify-between bg-red-600 px-4 py-1.5 text-xs font-medium text-white">
-          <span>Lỗi Export ZIP: {exportError}</span>
-          <button type="button" onClick={() => setExportError(null)}>
-            <BsIcon name="x-lg" className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
-
-      {/* Main Stage */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           {viewMode === "edit" && (
-            <WorkspaceThemeContext.Provider value={theme}>
-              <CanvasOverlayContext.Provider value={canvasOverlayValue}>
-                <Puck
-                  key={activePage.documentId}
-                  config={puckConfig}
-                  data={data}
-                  height="100%"
-                  headerTitle={`${activePage.title} (${activePage.route})`}
-                  plugins={canvaPlugins}
-                  iframe={PUCK_IFRAME_CONFIG}
-                  onChange={handleEditorChange}
-                  onAction={handlePuckAction}
-                  overrides={puckOverrides}
-                />
-              </CanvasOverlayContext.Provider>
-            </WorkspaceThemeContext.Provider>
+            <StudioCanvasWorkspace key={activePage.documentId} pageId={activePage.documentId} title={activePage.title} legacyData={data as unknown as LegacyPageData} onDocumentChange={handleEditorChange} />
           )}
-
           {viewMode === "preview" && (
             <div className="flex h-full flex-col bg-slate-900">
-              {/* Preview Toolbar */}
               <div className="flex h-11 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900 px-4 text-xs text-slate-300">
                 <div className="flex items-center gap-2">
-                  <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-                    Đang xem: {activePreviewPage.title} ({activePreviewPage.route})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => previewHandlers.onReload?.()}
-                    className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-white"
-                  >
-                      <BsIcon name="arrow-clockwise" className="h-3 w-3" />
-                      Tải lại
-                    </button>
-                  </div>
-
-                  <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewViewport("desktop")}
-                      title="Desktop"
-                      className={`rounded p-1 ${
-                        previewViewport === "desktop"
-                          ? "bg-slate-800 text-white"
-                          : "text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      <BsIcon name="display" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewViewport("tablet")}
-                      title="Tablet"
-                      className={`rounded p-1 ${
-                        previewViewport === "tablet"
-                          ? "bg-slate-800 text-white"
-                          : "text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      <BsIcon name="tablet" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewViewport("mobile")}
-                      title="Mobile"
-                      className={`rounded p-1 ${
-                        previewViewport === "mobile"
-                          ? "bg-slate-800 text-white"
-                          : "text-slate-400 hover:text-white"
-                      }`}
-                    >
-                      <BsIcon name="phone" className="h-3.5 w-3.5" />
-                    </button>
+                  <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">Đang xem: {activePreviewPage.title} ({activePreviewPage.route})</span>
+                  <button type="button" onClick={() => previewHandlers.onReload?.()} className="inline-flex items-center gap-1 rounded border border-slate-700 px-2 py-1 text-slate-300 hover:bg-slate-800 hover:text-white">
+                    <BsIcon name="arrow-clockwise" className="h-3 w-3" /> Tải lại
+                  </button>
+                </div>
+                <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5">
+                  <button type="button" onClick={() => setPreviewViewport("desktop")} title="Desktop" className={`rounded p-1 ${previewViewport === "desktop" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="display" className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => setPreviewViewport("tablet")} title="Tablet" className={`rounded p-1 ${previewViewport === "tablet" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="tablet" className="h-3.5 w-3.5" /></button>
+                  <button type="button" onClick={() => setPreviewViewport("mobile")} title="Mobile" className={`rounded p-1 ${previewViewport === "mobile" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="phone" className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
-
-              {/* Preview Canvas */}
-              <div
-                ref={previewScrollRef}
-                className="relative min-h-0 flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6"
-              >
-                <div
-                  key={`${activePreviewPage.id}-${previewRefreshKey}`}
-                  style={{
-                    fontFamily: `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`,
-                    backgroundColor: theme.backgroundColor,
-                    color: theme.textColor,
-                  }}
-                  className={`mx-auto min-h-full overflow-hidden rounded-xl shadow-2xl transition-all ${
-                    previewViewport === "mobile"
-                      ? "max-w-[390px]"
-                      : previewViewport === "tablet"
-                        ? "max-w-[768px]"
-                        : "w-full max-w-6xl"
-                  }`}
-                >
-                  <PuckRender
-                    config={puckConfig}
-                    data={
-                      activePreviewPage.id === activePage.id
-                        ? data
-                        : activePreviewPage.dataJson
-                    }
-                    metadata={{ previewHandlers }}
-                  />
+              <div ref={previewScrollRef} className="relative min-h-0 flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6">
+                <div key={`${activePreviewPage.id}-${previewRefreshKey}`} style={{ fontFamily: `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`, backgroundColor: theme.backgroundColor, color: theme.textColor }} className={`mx-auto min-h-full overflow-hidden rounded-xl shadow-2xl transition-all ${previewViewport === "mobile" ? "max-w-[390px]" : previewViewport === "tablet" ? "max-w-[768px]" : "w-full max-w-6xl"}`}>
+                  <PuckPreviewRender config={puckConfig} data={activePreviewPage.id === activePage.id ? data : activePreviewPage.dataJson} metadata={{ previewHandlers }} />
                 </div>
-
-                {/* Live Toast Overlay in Preview */}
-                {toasts.length > 0 && (
-                  <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">
-                    {toasts.map((t) => (
-                      <div
-                        key={t.id}
-                        className={`rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg ${
-                          t.variant === "success"
-                            ? "bg-emerald-600"
-                            : t.variant === "error"
-                              ? "bg-red-600"
-                              : "bg-blue-600"
-                        }`}
-                      >
-                        {t.message}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                {toasts.length > 0 && <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">{toasts.map((t) => (
+                  <div key={t.id} className={`rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg ${t.variant === "success" ? "bg-emerald-600" : t.variant === "error" ? "bg-red-600" : "bg-blue-600"}`}>{t.message}</div>
+                ))}</div>}
               </div>
             </div>
           )}
-
           {viewMode === "code" && (
             <div className="flex h-full flex-col bg-slate-950 text-slate-200">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {codeBundle?.htmlFiles.map((hf) => (
-                    <button
-                      key={hf.filePath}
-                      type="button"
-                      onClick={() => setSelectedCodeTab(hf.filePath)}
-                      className={`rounded-md px-3 py-1 text-xs font-medium ${
-                        selectedCodeTab === hf.filePath
-                          ? "bg-[#4f75ff] text-white"
-                          : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                      }`}
-                    >
-                      {hf.filePath}
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCodeTab("css/style.css")}
-                    className={`rounded-md px-3 py-1 text-xs font-medium ${
-                      selectedCodeTab === "css/style.css"
-                        ? "bg-[#4f75ff] text-white"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                    }`}
-                  >
-                    css/style.css
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedCodeTab("js/main.js")}
-                    className={`rounded-md px-3 py-1 text-xs font-medium ${
-                      selectedCodeTab === "js/main.js"
-                        ? "bg-[#4f75ff] text-white"
-                        : "bg-slate-800 text-slate-300 hover:bg-slate-700"
-                    }`}
-                  >
-                    js/main.js
-                  </button>
+                  {codeBundle?.htmlFiles.map((hf) => <button key={hf.filePath} type="button" onClick={() => setSelectedCodeTab(hf.filePath)} className={`rounded-md px-3 py-1 text-xs font-medium ${selectedCodeTab === hf.filePath ? "bg-[#4f75ff] text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>{hf.filePath}</button>)}
+                  <button type="button" onClick={() => setSelectedCodeTab("css/style.css")} className={`rounded-md px-3 py-1 text-xs font-medium ${selectedCodeTab === "css/style.css" ? "bg-[#4f75ff] text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>css/style.css</button>
+                  <button type="button" onClick={() => setSelectedCodeTab("js/main.js")} className={`rounded-md px-3 py-1 text-xs font-medium ${selectedCodeTab === "js/main.js" ? "bg-[#4f75ff] text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>js/main.js</button>
                 </div>
-
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={isLoadingCode}
-                    onClick={() => void openCodeView()}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
-                  >
-                      <BsIcon
-                        name="arrow-clockwise"
-                        className={`h-3.5 w-3.5 ${isLoadingCode ? "animate-spin" : ""}`}
-                      />
-                      Biên dịch lại
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void navigator.clipboard.writeText(activeCodeText);
-                        setCopiedTab(true);
-                        setTimeout(() => setCopiedTab(false), 1800);
-                      }}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-                    >
-                      {copiedTab ? (
-                        <>
-                          <BsIcon name="check" className="h-3.5 w-3.5 text-emerald-400" />
-                          Đã chép
-                        </>
-                      ) : (
-                        <>
-                          <BsIcon name="clipboard" className="h-3.5 w-3.5" />
-                          Sao chép
-                        </>
-                      )}
+                  <button type="button" disabled={isLoadingCode} onClick={() => void openCodeView()} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"><BsIcon name="arrow-clockwise" className={`h-3.5 w-3.5 ${isLoadingCode ? "animate-spin" : ""}`} /> Biên dịch lại</button>
+                  <button type="button" onClick={() => { void navigator.clipboard.writeText(activeCodeText); setCopiedTab(true); setTimeout(() => setCopiedTab(false), 1800); }} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700">
+                    {copiedTab ? <><BsIcon name="check" className="h-3.5 w-3.5 text-emerald-400" /> Đã chép</> : <><BsIcon name="clipboard" className="h-3.5 w-3.5" /> Sao chép</>}
                   </button>
                 </div>
               </div>
-
               <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
-                {isLoadingCode ? (
-                  <div className="text-slate-400">
-                    Đang biên dịch mã nguồn HTML / CSS / JavaScript...
-                  </div>
-                ) : codeError ? (
+                {isLoadingCode ? <div className="text-slate-400">Đang biên dịch mã nguồn HTML / CSS / JavaScript...</div> : codeError ? (
                   <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-red-200">
-                    <div className="font-semibold">
-                      Không thể biên dịch mã nguồn:
-                    </div>
-                    <pre className="whitespace-pre-wrap break-words text-[11px] text-red-300">
-                      {codeError}
-                    </pre>
-                    <button
-                      type="button"
-                      onClick={() => void openCodeView()}
-                      className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500"
-                    >
-                      Thử biên dịch lại
-                    </button>
+                    <div className="font-semibold">Không thể biên dịch mã nguồn:</div>
+                    <pre className="whitespace-pre-wrap break-words text-[11px] text-red-300">{codeError}</pre>
+                    <button type="button" onClick={() => void openCodeView()} className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500">Thử biên dịch lại</button>
                   </div>
-                ) : (
-                  <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900 p-4">
-                    <code>{activeCodeText}</code>
-                  </pre>
-                )}
+                ) : <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900 p-4"><code>{activeCodeText}</code></pre>}
               </div>
             </div>
           )}
         </div>
-
         {showAiPanel && (
           <aside className="flex w-80 shrink-0 flex-col border-l border-slate-800 bg-slate-900 text-slate-100">
-            <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              AI Assistant & Build Timeline
-            </div>
-            <div className="flex-1 overflow-y-auto p-4 text-sm text-slate-300">
-              <p className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs leading-relaxed">
-                Khung gắn Assistant-UI, Website Plan Approval và Swarm Cursor
-                Timeline (sẽ kết nối hoàn chỉnh ở Phase 4 của lộ trình).
-              </p>
-            </div>
+            <div className="border-b border-slate-800 px-4 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">AI Assistant & Build Timeline</div>
+            <div className="flex-1 overflow-y-auto p-4 text-sm text-slate-300"><p className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs leading-relaxed">Khung gắn Assistant-UI, Website Plan Approval và Swarm Cursor Timeline (sẽ kết nối hoàn chỉnh ở Phase 4 của lộ trình).</p></div>
           </aside>
         )}
       </div>
 
-      {/* Create New Page Modal */}
       {showNewPageModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 text-slate-900 shadow-2xl">

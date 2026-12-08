@@ -1,0 +1,461 @@
+"use client";
+
+import {
+  createFreeformNode,
+  EditorStore,
+  InteractionController,
+  canvasDocumentToLegacyPuck,
+  type CanvasDocument,
+  type NodeId,
+  type LegacyPageData,
+} from "@builder/canvas-engine";
+import { PuckRender, puckConfig, FreeformParentProvider } from "@builder/registry/puck";
+import type { Data } from "@puckeditor/core";
+import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import "./studio-canvas.css";
+
+interface Bounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+interface Snapshot {
+  document: CanvasDocument;
+  selectedIds: NodeId[];
+  primarySelectedId: NodeId | null;
+  canUndo: boolean;
+  canRedo: boolean;
+}
+
+function useEditorSnapshot(store: EditorStore): Snapshot {
+  const [snapshot, setSnapshot] = useState(() => store.getSnapshot());
+  useEffect(() => store.subscribe(setSnapshot), [store]);
+  return snapshot;
+}
+
+function renderWithCanvasContext(data: Data): ReactNode {
+  return (
+    <FreeformParentProvider value={{ isFreeformParent: false, frameId: null }}>
+      <PuckRender config={puckConfig} data={data} />
+    </FreeformParentProvider>
+  );
+}
+
+function nodeLabel(node: CanvasDocument["nodes"][string]): string {
+  return node.name?.trim() || String(node.props.label ?? node.props.text ?? node.type);
+}
+
+function flattenNodes(document: CanvasDocument, ids: NodeId[] = document.rootIds, depth = 0): Array<{ id: NodeId; depth: number }> {
+  return ids.flatMap((id) => {
+    const node = document.nodes[id];
+    if (!node) return [];
+    return [{ id, depth }, ...flattenNodes(document, node.childIds, depth + 1)];
+  });
+}
+
+export function StudioCanvasWorkspace({
+  pageId,
+  title,
+  legacyData,
+  onDocumentChange,
+}: {
+  pageId: string;
+  title: string;
+  legacyData: LegacyPageData;
+  onDocumentChange: (nextData: Data) => void;
+}) {
+  // The page key controls lifecycle. Parent rerenders and autosave echoes must
+  // never reconstruct this store or reset Canvas selection/history.
+  const [store] = useState(() => new EditorStore(
+    legacyPageToCanvasDocument(legacyData, { id: pageId, title }),
+  ));
+  const controller = useMemo(() => new InteractionController(store), [store]);
+  const snapshot = useEditorSnapshot(store);
+  const artboardRef = useRef<HTMLDivElement | null>(null);
+  const renderRootRef = useRef<HTMLDivElement | null>(null);
+  const [bounds, setBounds] = useState<Record<NodeId, Bounds>>({});
+  const [viewport] = useState({ zoom: 1, panX: 0, panY: 0 });
+  const [renamingId, setRenamingId] = useState<NodeId | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+
+  const measureSelection = useCallback(() => {
+    const artboard = artboardRef.current;
+    const root = renderRootRef.current;
+    if (!artboard || !root) return;
+    const artboardRect = artboard.getBoundingClientRect();
+    const next: Record<NodeId, Bounds> = {};
+    for (const id of Object.keys(snapshot.document.nodes)) {
+      const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
+      if (!element) continue;
+      const rect = element.getBoundingClientRect();
+      next[id] = {
+        left: (rect.left - artboardRect.left) / viewport.zoom,
+        top: (rect.top - artboardRect.top) / viewport.zoom,
+        width: rect.width / viewport.zoom,
+        height: rect.height / viewport.zoom,
+      };
+    }
+    setBounds(next);
+  }, [snapshot.document, viewport.zoom]);
+
+  useEffect(() => {
+    const root = renderRootRef.current;
+    if (!root) return;
+    const nodes = snapshot.document.nodes;
+    // Remove previous Canvas annotations and styles so visibility/frame edits cannot linger.
+    root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => {
+      delete element.dataset.canvasId;
+      delete element.dataset.canvasType;
+      delete element.dataset.canvasLayout;
+      delete element.dataset.canvasParentId;
+      for (const property of ["position", "left", "top", "width", "height", "transform", "transform-origin", "z-index", "visibility"]) {
+        element.style.removeProperty(property);
+      }
+    });
+    for (const id of Object.keys(nodes)) {
+      const node = nodes[id]!;
+      const element = root.ownerDocument.getElementById(id);
+      if (!element || !root.contains(element)) continue;
+      element.dataset.canvasId = id;
+      element.dataset.canvasType = node.type;
+      element.dataset.canvasLayout = node.layout.mode;
+      element.dataset.canvasParentId = node.parentId ?? "";
+      if (node.layout.mode === "freeform") {
+        const frame = node.layout.frame;
+        Object.assign(element.style, {
+          position: "absolute",
+          left: `${frame.x}px`,
+          top: `${frame.y}px`,
+          width: `${frame.width}px`,
+          height: `${frame.height}px`,
+          transform: `rotate(${frame.rotation}deg)`,
+          transformOrigin: "center center",
+          zIndex: String(frame.zIndex),
+        });
+        const parent = node.parentId ? root.ownerDocument.getElementById(node.parentId) : null;
+        if (parent && root.contains(parent)) {
+          parent.style.position = "relative";
+          parent.style.isolation = "isolate";
+        }
+      }
+      element.style.visibility = node.visible ? "" : "hidden";
+    }
+    const frame = requestAnimationFrame(measureSelection);
+    const observer = typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(measureSelection)
+      : null;
+    if (artboardRef.current) observer?.observe(artboardRef.current);
+    root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => observer?.observe(element));
+    return () => {
+      cancelAnimationFrame(frame);
+      observer?.disconnect();
+    };
+  }, [snapshot.document, measureSelection]);
+
+  useEffect(() => {
+    const root = artboardRef.current;
+    if (!root) return;
+    root.addEventListener("scroll", measureSelection, true);
+    window.addEventListener("resize", measureSelection);
+    return () => {
+      root.removeEventListener("scroll", measureSelection, true);
+      window.removeEventListener("resize", measureSelection);
+    };
+  }, [measureSelection]);
+
+  const selectedId = snapshot.primarySelectedId;
+  const selectedBounds = selectedId ? bounds[selectedId] : undefined;
+  const selectedNode = selectedId ? snapshot.document.nodes[selectedId] : undefined;
+  const isFreeformSelection = selectedNode?.layout.mode === "freeform";
+
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    const nodeElement = target.closest<HTMLElement>("[data-canvas-id]");
+    if (!nodeElement) {
+      if (target.closest("[data-studio-control]")) return;
+      store.clearSelection();
+      return;
+    }
+    const id = nodeElement.dataset.canvasId;
+    if (!id) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+    const node = snapshot.document.nodes[id];
+    if (!node?.visible) return;
+    if (node.layout.mode === "freeform" && !node.locked) {
+      event.currentTarget.setPointerCapture(event.pointerId);
+      controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, { additive });
+    } else {
+      store.select(id, { additive });
+    }
+  };
+
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!controller.isDragging) return;
+    controller.pointerMove({ x: event.clientX, y: event.clientY }, viewport);
+  };
+
+  const handlePointerUp = () => {
+    if (controller.isDragging) controller.pointerUp();
+  };
+
+  const handleInsertShape = () => {
+    const id = `shape-${crypto.randomUUID()}`;
+    store.apply({
+      type: "node.insert",
+      node: createFreeformNode({
+        id,
+        type: "ShapeBlock",
+        name: "Hình chữ nhật",
+        props: {
+          shapeType: "rectangle",
+          visualStyle: { backgroundColor: "#4f75ff", borderRadius: "12px" },
+        },
+        frame: { x: 120, y: 120, width: 180, height: 120, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
+      }),
+    });
+    store.select(id);
+  };
+
+  const commitRename = (id: NodeId) => {
+    const name = renameValue.trim();
+    setRenamingId(null);
+    if (name) store.apply({ type: "node.update", nodeId: id, patch: { name } });
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        if (event.shiftKey) store.redo();
+        else store.undo();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+        event.preventDefault();
+        store.redo();
+      } else if (event.key === "Escape") {
+        controller.cancel();
+        store.clearSelection();
+      } else if ((event.key === "Delete" || event.key === "Backspace") && snapshot.selectedIds.length) {
+        event.preventDefault();
+        const operations = [...snapshot.selectedIds].reverse()
+          .filter((id) => store.document.nodes[id])
+          .map((nodeId) => ({ type: "node.delete" as const, nodeId }));
+        if (operations.length) store.applyBatch(operations);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [controller, snapshot.selectedIds, store]);
+
+  const onDocumentChangeRef = useRef(onDocumentChange);
+  onDocumentChangeRef.current = onDocumentChange;
+
+  useEffect(() => {
+    let isInitialSnapshot = true;
+    const unsubscribe = store.subscribe((next) => {
+      if (isInitialSnapshot) {
+        isInitialSnapshot = false;
+        return;
+      }
+      const converted = canvasDocumentToLegacyPuck(next.document);
+      onDocumentChangeRef.current(converted as unknown as Data);
+    });
+    return unsubscribe;
+  }, [store]);
+
+  const legacyRenderData = canvasDocumentToLegacyPuck(snapshot.document) as unknown as Data;
+  const allNodes = flattenNodes(snapshot.document);
+
+  return (
+    <div className="studio-v2-workspace">
+      <aside className="studio-v2-layers">
+        <div className="studio-v2-panel-header">
+          <span>Thành phần</span>
+          <button type="button" onClick={handleInsertShape}>+ Shape</button>
+        </div>
+        <div className="studio-v2-layer-list">
+          {allNodes.map(({ id, depth }) => {
+            const node = snapshot.document.nodes[id]!;
+            const selected = snapshot.selectedIds.includes(id);
+            return (
+              <div
+                key={id}
+                className={`studio-v2-layer-row ${selected ? "is-selected" : ""}`}
+                style={{ paddingLeft: 12 + depth * 14 }}
+                onClick={() => store.select(id)}
+              >
+                {renamingId === id ? (
+                  <input
+                    autoFocus
+                    value={renameValue}
+                    onChange={(event) => setRenameValue(event.target.value)}
+                    onBlur={() => commitRename(id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") commitRename(id);
+                      if (event.key === "Escape") setRenamingId(null);
+                    }}
+                  />
+                ) : (
+                  <span onDoubleClick={() => { setRenamingId(id); setRenameValue(nodeLabel(node)); }}>
+                    {node.layout.mode === "freeform" ? "◇" : "▤"} {nodeLabel(node)}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  aria-label={node.visible ? "Ẩn lớp" : "Hiện lớp"}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    store.apply({ type: "node.update", nodeId: id, patch: { visible: !node.visible } });
+                  }}
+                >
+                  {node.visible ? "◉" : "○"}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="studio-v2-panel-footer">
+          <button type="button" disabled={!snapshot.canUndo} onClick={() => store.undo()}>Undo</button>
+          <button type="button" disabled={!snapshot.canRedo} onClick={() => store.redo()}>Redo</button>
+        </div>
+      </aside>
+
+      <div className="studio-v2-stage">
+        <div
+          ref={artboardRef}
+          className="studio-v2-viewport"
+          onPointerDownCapture={handlePointerDown}
+          onPointerMoveCapture={handlePointerMove}
+          onPointerUpCapture={handlePointerUp}
+          onPointerCancelCapture={() => controller.cancel()}
+          onClickCapture={(event) => {
+            const target = event.target as HTMLElement;
+            if (target.closest("[data-canvas-id]")) {
+              event.preventDefault();
+              event.stopPropagation();
+            }
+          }}
+        >
+          <div
+            ref={renderRootRef}
+            className="studio-v2-artboard"
+            style={{
+              width: snapshot.document.page.width,
+              minHeight: snapshot.document.page.height,
+              background: snapshot.document.page.background,
+            }}
+          >
+            {renderWithCanvasContext(legacyRenderData)}
+            <div className="studio-v2-selection-layer" aria-hidden="true">
+              {snapshot.selectedIds.map((id) => {
+                const rect = bounds[id];
+                if (!rect) return null;
+                return (
+                  <div
+                    key={id}
+                    className={`studio-v2-selection-outline ${id === selectedId ? "is-primary" : ""}`}
+                    style={{
+                      left: rect.left,
+                      top: rect.top,
+                      width: rect.width,
+                      height: rect.height,
+                    }}
+                  />
+                );
+              })}
+              {selectedBounds && isFreeformSelection && (
+                <div
+                  className="studio-v2-transform-toolbar"
+                  style={{
+                    left: selectedBounds.left,
+                    top: Math.max(0, selectedBounds.top - 38),
+                  }}
+                  data-studio-control
+                >
+                  <span> {Math.round(selectedBounds.width)} × {Math.round(selectedBounds.height)} </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (selectedId && selectedNode?.layout.mode === "freeform") {
+                        store.apply({ type: "node.rotate", nodeId: selectedId, rotation: (selectedNode.layout.frame.rotation + 15) % 360 });
+                      }
+                    }}
+                  >↻ 15°</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="studio-v2-statusbar">
+          <span>{snapshot.document.title}</span>
+          <span>{snapshot.selectedIds.length} selected</span>
+          <span>Canvas Engine V2</span>
+        </div>
+      </div>
+
+      <aside className="studio-v2-inspector">
+        <div className="studio-v2-panel-header">Thuộc tính</div>
+        {selectedNode ? (
+          <div className="studio-v2-inspector-content">
+            <label>
+              Tên lớp
+              <input
+                value={selectedNode.name ?? ""}
+                onChange={(event) => store.apply({ type: "node.update", nodeId: selectedNode.id, patch: { name: event.target.value } })}
+                placeholder={nodeLabel(selectedNode)}
+              />
+            </label>
+            <label>
+              Loại
+              <input value={selectedNode.type} readOnly />
+            </label>
+            {selectedNode.layout.mode === "freeform" ? (
+              <>
+                {(["x", "y", "width", "height", "rotation"] as const).map((key) => (
+                  <label key={key}>
+                    {key}
+                    <input
+                      type="number"
+                      value={selectedNode.layout.mode === "freeform" ? selectedNode.layout.frame[key] : 0}
+                      onChange={(event) => store.apply({
+                        type: "node.resize",
+                        nodeId: selectedNode.id,
+                        frame: { [key]: Number(event.target.value) },
+                      })}
+                    />
+                  </label>
+                ))}
+              </>
+            ) : (
+              <p className="studio-v2-muted">Flow element. Position is controlled by layout constraints.</p>
+            )}
+            <label className="studio-v2-toggle">
+              <input
+                type="checkbox"
+                checked={selectedNode.visible}
+                onChange={(event) => store.apply({ type: "node.update", nodeId: selectedNode.id, patch: { visible: event.target.checked } })}
+              />
+              Hiển thị
+            </label>
+            <label className="studio-v2-toggle">
+              <input
+                type="checkbox"
+                checked={selectedNode.locked}
+                onChange={(event) => store.apply({ type: "node.update", nodeId: selectedNode.id, patch: { locked: event.target.checked } })}
+              />
+              Khóa
+            </label>
+          </div>
+        ) : (
+          <p className="studio-v2-muted">Chọn một lớp trên Canvas để chỉnh sửa.</p>
+        )}
+      </aside>
+    </div>
+  );
+}

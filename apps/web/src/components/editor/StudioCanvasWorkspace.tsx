@@ -1141,6 +1141,49 @@ export function StudioCanvasWorkspace({
             </label>
             {selectedNode.layout.mode === "freeform" ? (
               <>
+                {selectedNode.type === "ShapeBlock" && (() => {
+                  const shapeStyle = asDesignProps(selectedNode.props.visualStyle);
+                  const updateShapeStyle = (patch: DesignProps) => store.apply({
+                    type: "node.update",
+                    nodeId: selectedNode.id,
+                    patch: {
+                      props: {
+                        ...selectedNode.props,
+                        visualStyle: { ...shapeStyle, ...patch },
+                      },
+                    },
+                  });
+                  return (
+                    <div className="studio-v2-shape-style" data-studio-control>
+                      <div className="studio-v2-shape-style-title"><BsIcon name="palette" className="h-3.5 w-3.5" /> Màu sắc khối</div>
+                      <div className="studio-v2-shape-style-grid">
+                        <label>
+                          Màu nền
+                          <input
+                            type="color"
+                            value={colorInputValue(shapeStyle.backgroundColor, "#4f75ff")}
+                            onChange={(event) => updateShapeStyle({ backgroundColor: event.target.value })}
+                          />
+                        </label>
+                        <label>
+                          Màu viền
+                          <input
+                            type="color"
+                            value={colorInputValue(shapeStyle.borderColor, "#dbe3f0")}
+                            onChange={(event) => updateShapeStyle({ borderColor: event.target.value })}
+                          />
+                        </label>
+                      </div>
+                      <button
+                        type="button"
+                        className="studio-v2-shape-transparent"
+                        onClick={() => updateShapeStyle({ backgroundColor: "transparent" })}
+                      >
+                        <BsIcon name="dash-circle" className="h-3.5 w-3.5" /> Không nền
+                      </button>
+                    </div>
+                  );
+                })()}
                 {selectedNode.type === "ImageBlock" && (
                   <div className="studio-v2-image-replace">
                     <label>

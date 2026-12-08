@@ -223,6 +223,7 @@ export function StudioCanvasWorkspace({
     if (!controller.isInteracting) return;
     controller.pointerMove({ x: event.clientX, y: event.clientY }, viewport);
     if (controller.isResizing) controller.resizeMove({ x: event.clientX, y: event.clientY }, viewport);
+    if (controller.isRotating) controller.rotateMove({ x: event.clientX, y: event.clientY }, viewport, event.shiftKey);
 
     // Keep pointer feedback on the compositor path. The canonical store is
     // updated only on pointerup, so Puck and the layer tree do not rerender
@@ -250,6 +251,7 @@ export function StudioCanvasWorkspace({
   const handlePointerUp = () => {
     if (controller.isDragging) controller.pointerUp();
     if (controller.isResizing) controller.resizeUp();
+    if (controller.isRotating) controller.rotateUp();
     if (transientFrameRef.current !== null) {
       cancelAnimationFrame(transientFrameRef.current);
       transientFrameRef.current = null;
@@ -260,22 +262,38 @@ export function StudioCanvasWorkspace({
     if (!selectedId || !isFreeformSelection || selectedNode?.locked) return;
     event.preventDefault();
     event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
     controller.resizeStart(selectedId, handle, { x: event.clientX, y: event.clientY }, viewport);
   };
 
-  const handleInsertShape = () => {
+  const handleRotateStart = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!selectedId || !isFreeformSelection || selectedNode?.locked) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    controller.rotateStart(selectedId, { x: event.clientX, y: event.clientY }, viewport);
+  };
+
+  const handleInsertShape = (shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line") => {
+    const labels = {
+      rectangle: "Hình chữ nhật",
+      circle: "Hình tròn",
+      pill: "Hình bo tròn",
+      triangle: "Hình tam giác",
+      line: "Đường thẳng",
+    } as const;
     const id = `shape-${crypto.randomUUID()}`;
     store.apply({
       type: "node.insert",
       node: createFreeformNode({
         id,
         type: "ShapeBlock",
-        name: "Hình chữ nhật",
+        name: labels[shapeType],
         props: {
-          shapeType: "rectangle",
-          visualStyle: { backgroundColor: "#4f75ff", borderRadius: "12px" },
+          shapeType,
+          visualStyle: { backgroundColor: "#4f75ff", borderRadius: shapeType === "pill" ? "999px" : "12px" },
         },
-        frame: { x: 120, y: 120, width: 180, height: 120, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
+        frame: { x: 120, y: 120, width: shapeType === "line" ? 220 : 180, height: shapeType === "line" ? 8 : 120, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
       }),
     });
     store.select(id);
@@ -337,7 +355,13 @@ export function StudioCanvasWorkspace({
       <aside className="studio-v2-layers">
         <div className="studio-v2-panel-header">
           <span>Thành phần</span>
-          <button type="button" onClick={handleInsertShape}>+ Shape</button>
+          <div className="studio-v2-shape-actions">
+            {([
+              ["rectangle", "▭"], ["circle", "●"], ["pill", "▰"], ["triangle", "▲"], ["line", "╱"],
+            ] as const).map(([shape, icon]) => (
+              <button key={shape} type="button" title={shape} onClick={() => handleInsertShape(shape)}>{icon}</button>
+            ))}
+          </div>
         </div>
         <div className="studio-v2-layer-list">
           {allNodes.map(({ id, depth }) => {
@@ -451,6 +475,15 @@ export function StudioCanvasWorkspace({
               )}
               {selectedBounds && isFreeformSelection && (
                 <>
+                  <button
+                    type="button"
+                    aria-label="Rotate"
+                    data-studio-control
+                    onPointerDown={handleRotateStart}
+                    className="studio-v2-rotate-handle"
+                    style={{ left: selectedBounds.left + selectedBounds.width / 2 - 10, top: selectedBounds.top - 34 }}
+                    title="Kéo để xoay · giữ Shift để xoay 15°"
+                  >↻</button>
                   {(["nw", "n", "ne", "w", "e", "sw", "s", "se"] as const).map((handle) => (
                     <button
                       key={handle}

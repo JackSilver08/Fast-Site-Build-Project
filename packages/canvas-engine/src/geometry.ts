@@ -97,10 +97,19 @@ export function resizeFrame(
     x: localCenterShift.x * cos - localCenterShift.y * sin,
     y: localCenterShift.x * sin + localCenterShift.y * cos,
   };
+  // The frame is stored as an unrotated box whose transform origin is its
+  // center. Rebuild x/y from the new center instead of applying a second
+  // edge correction; the old formula inverted the apparent resize direction
+  // for rotated frames and moved the anchored edge.
+  const center = frameCenter(frame);
+  const nextCenter = {
+    x: center.x + worldShift.x,
+    y: center.y + worldShift.y,
+  };
   return {
     ...frame,
-    x: frame.x + worldShift.x - (width - frame.width) * cos / 2 + (height - frame.height) * sin / 2,
-    y: frame.y + worldShift.y - (width - frame.width) * sin / 2 - (height - frame.height) * cos / 2,
+    x: nextCenter.x - width / 2,
+    y: nextCenter.y - height / 2,
     width,
     height,
   };

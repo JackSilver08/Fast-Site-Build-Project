@@ -44,6 +44,12 @@
   font-size: 11px;
   font-weight: 600;
 }
+.studio-v2-shape-actions { display: flex; align-items: center; gap: 3px; }
+.studio-v2-shape-actions button {
+  width: 24px; height: 24px; border: 1px solid rgba(125,163,255,.32); border-radius: 6px;
+  background: rgba(79,117,255,.15); color: #c7d8ff; font-size: 14px; line-height: 1;
+}
+.studio-v2-shape-actions button:hover { background: rgba(79,117,255,.34); color: #fff; }
 .studio-v2-layer-list { flex: 1; overflow: auto; padding: 6px; }
 .studio-v2-layer-row {
   display: flex;
@@ -91,6 +97,12 @@
   outline: 1px solid rgba(255,255,255,.92); border-radius: 2px;
 }
 .studio-v2-selection-outline.is-primary { border-width: 2px; box-shadow: 0 0 0 1px rgba(52,120,246,.18); }
+.studio-v2-rotate-handle {
+  position: absolute; width: 20px; height: 20px; padding: 0; border: 2px solid #3b82f6;
+  border-radius: 999px; background: #fff; color: #2563eb; cursor: grab; pointer-events: auto;
+  z-index: 100000; font-size: 14px; line-height: 15px; box-shadow: 0 1px 3px rgba(15,23,42,.28);
+}
+.studio-v2-rotate-handle:active { cursor: grabbing; }
 .studio-v2-transform-toolbar {
   position: absolute; display: flex; align-items: center; gap: 7px;
   padding: 4px 6px; border: 1px solid rgba(148,163,184,.22); border-radius: 8px;

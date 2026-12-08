@@ -1,6 +1,6 @@
 import type { FreeformFrame, NodeId } from "./model.ts";
 import { EditorStore } from "./editor-store.ts";
-import { resizeFrame, type ResizeHandle } from "./geometry.ts";
+import { frameCenter, resizeFrame, type ResizeHandle } from "./geometry.ts";
 import { screenToCanvas, type CanvasViewport } from "./viewport.ts";
 
 export interface CanvasPoint {
@@ -22,6 +22,14 @@ interface SelectionDragSession {
   framesCurrent: Record<NodeId, FreeformFrame>;
 }
 
+interface RotateSession {
+  nodeId: NodeId;
+  center: CanvasPoint;
+  pointerStartAngle: number;
+  frameStart: FreeformFrame;
+  frameCurrent: FreeformFrame;
+}
+
 export { screenToCanvas } from "./viewport.ts";
 export type { CanvasViewport } from "./viewport.ts";
 
@@ -33,6 +41,7 @@ export class InteractionController {
   private drag: DragSession | null = null;
   private readonly store: EditorStore;
   private selectionDrag: SelectionDragSession | null = null;
+  private rotate: RotateSession | null = null;
 
   constructor(store: EditorStore) {
     this.store = store;
@@ -119,6 +128,43 @@ export class InteractionController {
     else this.store.commitPreview({ type: "node.resize", nodeId, frame: frameCurrent });
   }
 
+  rotateStart(nodeId: NodeId, screenPoint: CanvasPoint, viewport: CanvasViewport): void {
+    const node = this.store.document.nodes[nodeId];
+    if (!node || node.locked || node.layout.mode !== "freeform") return;
+    const frame = structuredClone(node.layout.frame);
+    const center = frameCenter(frame);
+    const point = screenToCanvas(screenPoint, viewport);
+    this.rotate = {
+      nodeId,
+      center,
+      pointerStartAngle: Math.atan2(point.y - center.y, point.x - center.x) * 180 / Math.PI,
+      frameStart: frame,
+      frameCurrent: frame,
+    };
+    this.store.select(nodeId);
+  }
+
+  rotateMove(screenPoint: CanvasPoint, viewport: CanvasViewport, snap = false): void {
+    if (!this.rotate) return;
+    const point = screenToCanvas(screenPoint, viewport);
+    const angle = Math.atan2(point.y - this.rotate.center.y, point.x - this.rotate.center.x) * 180 / Math.PI;
+    let delta = angle - this.rotate.pointerStartAngle;
+    while (delta > 180) delta -= 360;
+    while (delta < -180) delta += 360;
+    let rotation = this.rotate.frameStart.rotation + delta;
+    if (snap) rotation = Math.round(rotation / 15) * 15;
+    this.rotate.frameCurrent = { ...this.rotate.frameStart, rotation };
+    this.store.preview({ type: "node.rotate", nodeId: this.rotate.nodeId, rotation }, { emit: false });
+  }
+
+  rotateUp(): void {
+    if (!this.rotate) return;
+    const { nodeId, frameStart, frameCurrent } = this.rotate;
+    this.rotate = null;
+    if (frameStart.rotation === frameCurrent.rotation) this.store.cancelPreview();
+    else this.store.commitPreview({ type: "node.rotate", nodeId, rotation: frameCurrent.rotation });
+  }
+
   selectionMoveStart(nodeIds: NodeId[], screenPoint: CanvasPoint, viewport: CanvasViewport): void {
     const validIds = nodeIds.filter((id) => {
       const node = this.store.document.nodes[id];
@@ -171,6 +217,7 @@ export class InteractionController {
     this.drag = null;
     this.selectionDrag = null;
     this.resize = null;
+    this.rotate = null;
     this.store.cancelPreview();
   }
 
@@ -182,16 +229,20 @@ export class InteractionController {
     return this.resize !== null;
   }
 
+  get isRotating(): boolean {
+    return this.rotate !== null;
+  }
+
   get isInteracting(): boolean {
-    return this.isDragging || this.isResizing;
+    return this.isDragging || this.isResizing || this.isRotating;
   }
 
   get activeNodeId(): NodeId | null {
-    return this.drag?.nodeId ?? this.resize?.nodeId ?? this.selectionDrag?.nodeIds[0] ?? null;
+    return this.drag?.nodeId ?? this.resize?.nodeId ?? this.rotate?.nodeId ?? this.selectionDrag?.nodeIds[0] ?? null;
   }
 
   get activeFrame(): FreeformFrame | null {
-    return this.drag?.frameCurrent ?? this.resize?.frameCurrent ?? null;
+    return this.drag?.frameCurrent ?? this.resize?.frameCurrent ?? this.rotate?.frameCurrent ?? null;
   }
 
   private resize: { nodeId: NodeId; handle: ResizeHandle; pointerStart: CanvasPoint; frameStart: FreeformFrame; frameCurrent: FreeformFrame } | null = null;

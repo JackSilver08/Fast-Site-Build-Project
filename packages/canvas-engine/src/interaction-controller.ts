@@ -35,8 +35,11 @@ export function screenToCanvas(point: CanvasPoint, viewport: CanvasViewport): Ca
  */
 export class InteractionController {
   private drag: DragSession | null = null;
+  private readonly store: EditorStore;
 
-  constructor(private readonly store: EditorStore) {}
+  constructor(store: EditorStore) {
+    this.store = store;
+  }
 
   pointerDown(
     nodeId: NodeId,

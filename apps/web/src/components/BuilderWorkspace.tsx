@@ -241,13 +241,10 @@ export function BuilderWorkspace({
     };
     const observer = new MutationObserver(applyFooterAnchor);
     observer.observe(pageRoot, { childList: true, subtree: true });
-    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(applyFooterAnchor) : null;
-    resizeObserver?.observe(pageRoot);
     const frame = requestAnimationFrame(applyFooterAnchor);
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
-      resizeObserver?.disconnect();
       cleanup();
     };
   }, [previewRefreshKey, previewViewport, viewMode]);
@@ -948,7 +945,7 @@ export function BuilderWorkspace({
                 </div>
               </div>
               <div ref={previewScrollRef} className="relative min-h-0 flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6">
-                <div data-preview-page-root key={`${activePreviewPage.id}-${previewRefreshKey}`} style={{ position: "relative", fontFamily: `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`, backgroundColor: theme.backgroundColor, color: theme.textColor }} className={`mx-auto min-h-full overflow-hidden rounded-xl shadow-2xl transition-all ${previewViewport === "mobile" ? "max-w-[390px]" : previewViewport === "tablet" ? "max-w-[768px]" : "w-full max-w-6xl"}`}>
+                <div data-preview-page-root key={`${activePreviewPage.id}-${previewRefreshKey}`} style={{ position: "relative", fontFamily: `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`, backgroundColor: theme.backgroundColor, color: theme.textColor }} className={`mx-auto min-h-full overflow-hidden rounded-xl shadow-2xl ${previewViewport === "mobile" ? "max-w-[390px]" : previewViewport === "tablet" ? "max-w-[768px]" : "w-full max-w-6xl"}`}>
                   <PuckPreviewRender config={puckConfig} data={activePreviewPage.id === activePage.id ? data : activePreviewPage.dataJson} metadata={{ previewHandlers }} />
                 </div>
                 {toasts.length > 0 && <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">{toasts.map((t) => (

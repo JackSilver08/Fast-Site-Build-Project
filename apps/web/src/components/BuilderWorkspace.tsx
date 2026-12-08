@@ -807,7 +807,7 @@ export function BuilderWorkspace({
               <BsIcon name="eye" className="h-3 w-3" /> Xem trước
             </button>
             <button type="button" onClick={() => void openCodeView()} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${viewMode === "code" ? "bg-[#4f75ff] text-white" : "text-slate-400 hover:text-white"}`}>
-              <BsIcon name="file-earmark-code" className="h-3 w-3" /> Mã nguồn
+              <BsIcon name="file-earmark-text" className="h-3 w-3" /> Mã nguồn
             </button>
           </div>
           <button type="button" disabled={isExporting} onClick={() => void handleExportZip()} className="inline-flex items-center gap-1 rounded-md bg-[#4f75ff] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3d64f5] disabled:opacity-50">

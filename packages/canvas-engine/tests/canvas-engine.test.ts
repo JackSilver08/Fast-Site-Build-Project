@@ -155,12 +155,14 @@ test("arranges freeform siblings while preserving the document tree", () => {
     placement: "back",
   });
   assert.deepEqual(moved.rootIds, ["section", "badge"]);
+  assert.equal(moved.nodes.badge?.layout.mode === "freeform" ? moved.nodes.badge.layout.frame.zIndex : -1, 1);
   const broughtForward = applyCanvasOperation(moved, {
     type: "node.arrange",
     nodeId: "section",
     placement: "front",
   });
   assert.deepEqual(broughtForward.rootIds, ["badge", "section"]);
+  assert.equal(broughtForward.nodes.badge?.layout.mode === "freeform" ? broughtForward.nodes.badge.layout.frame.zIndex : -1, 1);
 });
 
 test("responsive overrides are immutable, undoable and locked-safe", () => {

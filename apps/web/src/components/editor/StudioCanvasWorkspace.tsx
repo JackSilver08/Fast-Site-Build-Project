@@ -398,8 +398,8 @@ export function StudioCanvasWorkspace({
           height: `${frame.height}px`,
           transform: `rotate(${frame.rotation}deg)`,
           transformOrigin: "center center",
-          zIndex: String(frame.zIndex),
         });
+        element.style.setProperty("z-index", String(frame.zIndex), "important");
         const parent = node.parentId ? root.ownerDocument.getElementById(node.parentId) : null;
         if (parent && root.contains(parent)) {
           parent.style.position = "relative";

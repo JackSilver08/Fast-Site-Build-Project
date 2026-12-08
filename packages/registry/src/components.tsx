@@ -1588,7 +1588,7 @@ export const imageBlockComponent = defineRegistryComponent<ImageBlockProps>({
           ? "rounded-none"
           : rounded === "md"
             ? "rounded-lg"
-            : "rounded-2xl";
+            : "rounded-none";
 
       const legacyOpacity =
         typeof visualStyle?.opacity === "number"

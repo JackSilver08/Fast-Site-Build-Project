@@ -327,6 +327,8 @@ export function getBoxLayoutStyle(opts: {
 }): Record<string, string | number> {
   const { frame, layer, isFreeformChild, zIndex, isEditing } = opts;
   const out: Record<string, string | number> = {};
+  const hasFreeformFrame = typeof frame?.x === "number" && typeof frame?.y === "number";
+  const effectiveFreeform = Boolean(isFreeformChild || hasFreeformFrame);
 
   if (layer?.hidden) {
     out.display = "none";
@@ -337,7 +339,7 @@ export function getBoxLayoutStyle(opts: {
     out.pointerEvents = "none";
   }
 
-  if (isFreeformChild) {
+  if (effectiveFreeform) {
     out.position = "absolute";
     out.left = `${frame?.x ?? 24}px`;
     out.top = `${frame?.y ?? 24}px`;

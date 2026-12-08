@@ -54,6 +54,7 @@ function nodeLabel(node: CanvasDocument["nodes"][string]): string {
 
 type DesignProps = Record<string, unknown>;
 type DesignSlotItem = { type?: string; props?: DesignProps };
+type FlowPageOption = { id: string; route: string; title: string };
 
 function asDesignProps(value: unknown): DesignProps {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -129,6 +130,7 @@ const TEXT_ACTIONS: Array<{
 function DesignModal({
   node,
   projectId,
+  pages,
   embedded = false,
   onClose,
   onUpdateProps,
@@ -139,6 +141,7 @@ function DesignModal({
 }: {
   node: CanvasDocument["nodes"][string];
   projectId: string;
+  pages: FlowPageOption[];
   embedded?: boolean;
   onClose: () => void;
   onUpdateProps: (nodeId: NodeId, patch: DesignProps) => void;
@@ -307,6 +310,32 @@ function DesignModal({
                   onChange={(event) => onUpdateItem(node.id, slotName, index, item.type === "TextBlock" ? { content: event.target.value } : { label: event.target.value })}
                 />
                 {isHeader && (
+                  <select
+                    className="studio-v2-design-item-route"
+                    aria-label={`Đi tới trang cho nút ${index + 1}`}
+                    value={pages.some((page) => page.route === itemProps.href) ? String(itemProps.href) : ""}
+                    onChange={(event) => {
+                      const route = event.target.value;
+                      onUpdateItem(node.id, slotName, index, {
+                        href: route || "#",
+                        interactions: route ? [{
+                          id: `flow-nav-${String(itemProps.id ?? index)}`,
+                          trigger: "click",
+                          preventDefault: true,
+                          steps: [{
+                            id: `step-nav-${String(itemProps.id ?? index)}`,
+                            type: "navigate",
+                            params: { targetType: "internal_page", route },
+                          }],
+                        }] : [],
+                      });
+                    }}
+                  >
+                    <option value="">Không điều hướng</option>
+                    {pages.map((page) => <option key={page.id} value={page.route}>{page.title} ({page.route})</option>)}
+                  </select>
+                )}
+                {isHeader && (
                   <select value={String(itemProps.variant ?? (item.type === "Button" ? "primary" : "link"))} onChange={(event) => onUpdateItem(node.id, slotName, index, { variant: event.target.value })}>
                     {item.type === "Button" ? <><option value="primary">Nút màu</option><option value="secondary">Nút phụ</option><option value="outline">Viền</option></> : <><option value="link">Chữ</option><option value="pill">Pill</option><option value="outline">Viền</option></>}
                   </select>
@@ -329,12 +358,14 @@ export function StudioCanvasWorkspace({
   projectId,
   pageId,
   title,
+  pages,
   legacyData,
   onDocumentChange,
 }: {
   projectId: string;
   pageId: string;
   title: string;
+  pages: FlowPageOption[];
   legacyData: LegacyPageData;
   onDocumentChange: (nextData: Data) => void;
 }) {
@@ -1174,6 +1205,7 @@ export function StudioCanvasWorkspace({
             embedded
             node={selectedNode}
             projectId={projectId}
+            pages={pages}
             onClose={() => store.clearSelection()}
             onUpdateProps={updateDesignProps}
             onUpdateStyle={updateDesignStyle}

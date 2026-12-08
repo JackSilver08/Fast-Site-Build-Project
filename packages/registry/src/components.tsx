@@ -177,12 +177,13 @@ function buildBlockRootStyle(opts: {
   isEditing?: boolean;
   extra?: CSSProperties;
 }): CSSProperties {
+  const hasFreeformFrame = typeof opts.frame?.x === "number" && typeof opts.frame?.y === "number";
   return {
     ...getElementStyleObject(opts.visualStyle),
     ...getBoxLayoutStyle({
       frame: opts.frame,
       layer: opts.layer,
-      isFreeformChild: opts.isFreeformChild,
+      isFreeformChild: Boolean(opts.isFreeformChild || hasFreeformFrame),
       isEditing: opts.isEditing,
     }),
     ...(opts.extra ?? {}),

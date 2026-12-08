@@ -6,6 +6,7 @@ import {
   EditorStore,
   InteractionController,
   canvasDocumentToLegacyPuck,
+  type CanvasOperation,
   type ResizeHandle,
   type CanvasDocument,
   type NodeId,
@@ -443,7 +444,21 @@ export function StudioCanvasWorkspace({
     const slot = asDesignSlot(node.props[slotName]);
     if (!slot[index]) return;
     slot[index] = { ...slot[index], props: { ...asDesignProps(slot[index].props), ...patch } };
-    updateDesignProps(nodeId, { [slotName]: slot });
+    const childId = node.childIds.filter((id) => store.document.nodes[id]?.slotName === slotName)[index];
+    const operations: CanvasOperation[] = [{
+      type: "node.update" as const,
+      nodeId,
+      patch: { props: { ...node.props, [slotName]: slot } },
+    }];
+    if (childId) {
+      const child = store.document.nodes[childId]!;
+      operations.push({
+        type: "node.update" as const,
+        nodeId: childId,
+        patch: { props: { ...child.props, ...patch } },
+      });
+    }
+    store.applyBatch(operations);
   };
 
   const removeDesignItem = (nodeId: NodeId, slotName: "navItems" | "links", index: number) => {
@@ -451,7 +466,14 @@ export function StudioCanvasWorkspace({
     if (!node) return;
     const slot = asDesignSlot(node.props[slotName]);
     slot.splice(index, 1);
-    updateDesignProps(nodeId, { [slotName]: slot });
+    const childId = node.childIds.filter((id) => store.document.nodes[id]?.slotName === slotName)[index];
+    const operations: CanvasOperation[] = [{
+      type: "node.update" as const,
+      nodeId,
+      patch: { props: { ...node.props, [slotName]: slot } },
+    }];
+    if (childId) operations.push({ type: "node.delete" as const, nodeId: childId });
+    store.applyBatch(operations);
   };
 
   const addDesignItem = (nodeId: NodeId, type: "HeaderNavbar" | "Footer") => {
@@ -459,13 +481,24 @@ export function StudioCanvasWorkspace({
     if (!node) return;
     const slotName = type === "HeaderNavbar" ? "navItems" : "links";
     const slot = asDesignSlot(node.props[slotName]);
-    slot.push({
+    const item = {
       type: type === "HeaderNavbar" ? "Button" : "NavLink",
       props: type === "HeaderNavbar"
         ? { id: `button-${crypto.randomUUID()}`, label: "Nút mới", variant: "primary", size: "md", align: "left", interactions: [] }
         : { id: `footer-link-${crypto.randomUUID()}`, label: "Liên kết mới", href: "#", variant: "link", interactions: [] },
+    } as DesignSlotItem;
+    slot.push(item);
+    const child = createFlowNode({
+      id: String(item.props?.id),
+      type: String(item.type),
+      props: asDesignProps(item.props),
+      parentId: nodeId,
+      slotName,
     });
-    updateDesignProps(nodeId, { [slotName]: slot });
+    store.applyBatch([
+      { type: "node.update", nodeId, patch: { props: { ...node.props, [slotName]: slot } } },
+      { type: "node.insert", node: child, index: node.childIds.length },
+    ]);
   };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {

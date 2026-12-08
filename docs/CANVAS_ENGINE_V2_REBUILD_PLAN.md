@@ -6,6 +6,48 @@
 
 ---
 
+## Trạng thái triển khai kiến trúc StudioCanvas Authority (08/12/2026)
+
+> Cập nhật sau PR #2. Đây là lát cắt chuyển đổi đầu tiên, không đồng nghĩa toàn bộ Canva-like editor đã hoàn thành.
+
+### Ranh giới authority mới
+
+- Edit mode dùng `StudioCanvasWorkspace` do React host sở hữu. Không mount Puck Editor và không nhận pointer/selection từ iframe.
+- `EditorStore` và `CanvasDocument` là nguồn trạng thái chuẩn cho node, selection, visibility, lock, operation history.
+- DOM node được gắn `data-canvas-id` để pointer controller ánh xạ trực tiếp về Canvas node ID.
+- Header, navigation, section và Footer giữ Flow layout nhưng vẫn được chọn bằng cùng một host-level selection path. Shape/image có frame dùng Freeform.
+- Puck vẫn được giữ làm component registry/schema, PuckRender (host-side + preview), cùng boundary adapter cho legacy autosave/export.
+- Adapter `legacyPageToCanvasDocument` giữ lại component props và quan hệ slot đã khai báo trong catalog; `canvasDocumentToLegacyPuck` trả dữ liệu về định dạng cũ khi gọi luồng persistence/preview/export hiện hữu.
+
+### Đã triển khai trong lát cắt hiện tại
+
+- Thay Edit surface Puck Editor bằng StudioCanvasWorkspace.
+- EditorStore quản lý selection, operation, Undo/Redo và document của page đang mở.
+- Host-level pointer selection qua `data-canvas-id`.
+- Freeform drag cơ bản, thao tác rotate 15 độ, Layer Panel, Inspector, ẩn/hiện, khóa và xóa.
+- Migration tests cho Header/Footer Flow, nested slots, Shape có frame Freeform và fallback ID ổn định.
+- CI riêng chạy Canvas Engine typecheck/tests, Registry typecheck, migration tests và Web typecheck.
+
+### Chưa hoàn thành, không được coi là đã nghiệm thu
+
+- Bộ resize handles tám hướng, rotation handle liên tục, multi-selection transform đầy đủ.
+- Snap Guides, marquee selection và viewport pan/zoom trong giao diện Studio mới.
+- Artboard Desktop/Tablet/Mobile trong Edit mode.
+- Component Library drag-in và thao tác thêm component/shape đa dạng.
+- Inspector theo schema cho mọi component, rich text inline editing, group/ungroup, reorder drag từ Layer Panel.
+- Kiểm chứng browser cho nested slots, FreeformFrame context, DOM ID mapping của PuckRender, dữ liệu đã lưu cũ, autosave, preview và ZIP export.
+- Full production build và e2e interaction checks.
+
+### Quy tắc rollout
+
+1. Giữ thay đổi trên feature branch cho tới khi Web typecheck, build, unit tests và browser checks đạt.
+2. Không xóa registry, renderer, Puck Preview hoặc legacy adapters trong giai đoạn này.
+3. Không chạy song song hai authority. Mọi pointer/selection/document mutation trong Edit mode phải đi qua Canvas Engine.
+4. Legacy conversion chỉ là compatibility boundary, không phải nguồn selection hoặc frame state.
+5. Chỉ merge khi kiểm chứng việc mở trang cũ, chỉnh sửa, save/reload, preview và export không làm mất dữ liệu hoặc thay đổi layout ngoài ý muốn.
+
+---
+
 ## 1. Tầm nhìn và nguyên tắc sản phẩm
 
 Canvas V2 không nên chỉ là một công cụ kéo thả các block dựng sẵn. Người dùng cần có cảm giác đang thiết kế một trang web trên một artboard tự do, có thể thao tác trực tiếp với các thành phần, hình khối và lớp nội dung.

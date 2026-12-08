@@ -5,3 +5,5 @@ export * from "./tree-utils";
 export * from "./layer-tree";
 export * from "./library-meta";
 export * from "./catalog";
+export * from "./frame-context";
+export * from "./components";

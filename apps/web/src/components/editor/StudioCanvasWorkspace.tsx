@@ -10,6 +10,7 @@ import {
   type LegacyPageData,
 } from "@builder/canvas-engine";
 import { PuckRender, puckConfig } from "@builder/registry/puck";
+import { FreeformParentProvider } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
 import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
@@ -34,6 +35,14 @@ function useEditorSnapshot(store: EditorStore): Snapshot {
   const [snapshot, setSnapshot] = useState(() => store.getSnapshot());
   useEffect(() => store.subscribe(setSnapshot), [store]);
   return snapshot;
+}
+
+function renderWithCanvasContext(data: Data): React.ReactNode {
+  return (
+    <FreeformParentProvider value={{ isFreeformParent: false, frameId: null }}>
+      <PuckRender config={puckConfig} data={data} />
+    </FreeformParentProvider>
+  );
 }
 
 function nodeLabel(node: CanvasDocument["nodes"][string]): string {
@@ -96,12 +105,34 @@ export function StudioCanvasWorkspace({
   useEffect(() => {
     const root = renderRootRef.current;
     if (!root) return;
-    for (const id of Object.keys(snapshot.document.nodes)) {
+    const nodes = snapshot.document.nodes;
+    for (const id of Object.keys(nodes)) {
       const element = root.ownerDocument.getElementById(id);
-      if (element && root.contains(element)) {
-        element.dataset.canvasId = id;
-        element.dataset.canvasType = snapshot.document.nodes[id]?.type ?? "";
+      if (!element || !root.contains(element)) continue;
+      const node = nodes[id]!;
+      element.dataset.canvasId = id;
+      element.dataset.canvasType = node.type;
+      element.dataset.canvasLayout = node.layout.mode;
+      element.dataset.canvasParentId = node.parentId ?? "";
+      if (node.layout.mode === "freeform") {
+        const frame = node.layout.frame;
+        Object.assign(element.style, {
+          position: "absolute",
+          left: `${frame.x}px`,
+          top: `${frame.y}px`,
+          width: `${frame.width}px`,
+          height: `${frame.height}px`,
+          transform: `rotate(${frame.rotation}deg)`,
+          transformOrigin: "center center",
+          zIndex: String(frame.zIndex),
+        });
+        const parent = node.parentId ? root.ownerDocument.getElementById(node.parentId) : null;
+        if (parent && root.contains(parent)) {
+          parent.style.position = "relative";
+          parent.style.isolation = "isolate";
+        }
       }
+      element.style.visibility = node.visible ? "" : "hidden";
     }
     const frame = requestAnimationFrame(measureSelection);
     const observer = typeof ResizeObserver !== "undefined"
@@ -307,7 +338,7 @@ export function StudioCanvasWorkspace({
               background: snapshot.document.page.background,
             }}
           >
-            <PuckRender config={puckConfig} data={legacyRenderData} />
+            {renderWithCanvasContext(legacyRenderData)}
             <div className="studio-v2-selection-layer" aria-hidden="true">
               {snapshot.selectedIds.map((id) => {
                 const rect = bounds[id];

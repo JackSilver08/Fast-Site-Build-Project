@@ -181,17 +181,23 @@ function DesignModal({
     }
   };
 
-  const colorField = (label: string, key: "backgroundColor" | "textColor" | "mobileMenuBackgroundColor" | "mobileMenuTextColor", fallback: string) => (
-    <label className="studio-v2-design-color">
-      <span>{label}</span>
-      <input
-        type="color"
-        value={colorInputValue(visualStyle[key], fallback)}
-        onChange={(event) => onUpdateProps(node.id, { [key]: event.target.value })}
-      />
-      <code>{String(visualStyle[key] ?? fallback)}</code>
-    </label>
-  );
+  const colorField = (label: string, key: "backgroundColor" | "textColor" | "mobileMenuBackgroundColor" | "mobileMenuTextColor", fallback: string) => {
+    const value = key === "mobileMenuBackgroundColor" || key === "mobileMenuTextColor" ? props[key] : visualStyle[key];
+    return (
+      <label className="studio-v2-design-color">
+        <span>{label}</span>
+        <input
+          type="color"
+          value={colorInputValue(value, fallback)}
+          onChange={(event) => {
+            if (key === "backgroundColor" || key === "textColor") onUpdateStyle(node.id, key, event.target.value);
+            else onUpdateProps(node.id, { [key]: event.target.value });
+          }}
+        />
+        <code>{String(value ?? fallback)}</code>
+      </label>
+    );
+  };
 
   return (
     <div className={embedded ? "studio-v2-design-inspector" : "studio-v2-design-modal"} data-studio-control>
@@ -253,6 +259,21 @@ function DesignModal({
               </select>
             </label>
           )}
+          <div className="studio-v2-design-edge-section">
+            <div className="studio-v2-design-subtitle"><BsIcon name="crop" className="h-3.5 w-3.5" /> Cạnh & viền</div>
+            <div className="studio-v2-design-edge-grid">
+              {(["radiusTL", "radiusTR", "radiusBR", "radiusBL"] as const).map((key) => (
+                <label key={key}>
+                  <span>{key === "radiusTL" ? "↖" : key === "radiusTR" ? "↗" : key === "radiusBR" ? "↘" : "↙"}</span>
+                  <input type="number" min={0} max={160} value={Number(visualStyle[key] ?? visualStyle.borderRadius ?? 0)} onChange={(event) => onUpdateProps(node.id, { visualStyle: { ...visualStyle, [key]: Number(event.target.value) } })} />
+                </label>
+              ))}
+            </div>
+            <div className="studio-v2-design-edge-footer">
+              <label><span>Viền</span><input type="number" min={0} max={16} value={Number(visualStyle.borderWidth ?? 0)} onChange={(event) => onUpdateProps(node.id, { visualStyle: { ...visualStyle, borderWidth: Number(event.target.value) } })} /></label>
+              <label><span>Màu viền</span><input type="color" value={colorInputValue(visualStyle.borderColor, "#e2e8f0")} onChange={(event) => onUpdateProps(node.id, { visualStyle: { ...visualStyle, borderColor: event.target.value } })} /></label>
+            </div>
+          </div>
           {!isHeader && (
             <label>
               <span>Bản quyền</span>

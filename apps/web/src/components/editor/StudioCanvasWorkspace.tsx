@@ -194,7 +194,7 @@ export function StudioCanvasWorkspace({
     }
   };
 
-  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!controller.isDragging) return;
     controller.pointerMove({ x: event.clientX, y: event.clientY }, viewport);
   };

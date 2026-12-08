@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Data } from "@puckeditor/core";
-import { PuckRender, puckConfig } from "@builder/registry/puck";
+import { PuckRender as PuckPreviewRender, puckConfig } from "@builder/registry/puck";
 import { StudioCanvasWorkspace } from "@/components/editor/StudioCanvasWorkspace";
 import type { LegacyPageData } from "@builder/canvas-engine";
 import {

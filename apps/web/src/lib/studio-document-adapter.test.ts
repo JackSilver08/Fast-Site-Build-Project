@@ -20,7 +20,7 @@ test("converts legacy Puck sections, header and footer to canonical Flow nodes",
   assert.equal(document.nodes.link?.slotName, "navItems");
 });
 
-test("keeps shape frames in Freeform and does not discard component props", () => {
+test("keeps the frame container in Flow and puts only framed descendants in Freeform", () => {
   const document = legacyPageToCanvasDocument({
     content: [{
       type: "FreeformFrame",
@@ -62,4 +62,22 @@ test("assigns deterministic collision-free IDs for legacy nodes without IDs", ()
   const second = legacyPageToCanvasDocument(input, { id: "stable" });
   assert.deepEqual(first.rootIds, second.rootIds);
   assert.equal(new Set(first.rootIds).size, 2);
+});
+
+test("does not turn every child of a regular section into Freeform", () => {
+  const document = legacyPageToCanvasDocument({
+    content: [{
+      type: "HeroSection",
+      props: {
+        id: "hero",
+        headline: "Welcome",
+        extraActions: [{ type: "Button", props: { id: "cta", label: "Start" } }],
+      },
+    }],
+  }, { id: "hero-page" });
+
+  assert.equal(document.nodes.hero?.layout.mode, "flow");
+  assert.equal(document.nodes.cta?.layout.mode, "flow");
+  assert.equal(document.nodes.cta?.parentId, "hero");
+  assert.equal(document.nodes.cta?.slotName, "extraActions");
 });

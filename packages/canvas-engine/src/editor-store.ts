@@ -104,16 +104,16 @@ export class EditorStore {
     this.emit();
   }
 
-  preview(operation: CanvasOperation): void {
+  preview(operation: CanvasOperation, options: { emit?: boolean } = {}): void {
     this.previewDocument = applyCanvasOperation(this.history.present, operation);
-    this.emit();
+    if (options.emit !== false) this.emit();
   }
 
-  previewBatch(operations: CanvasOperation[]): void {
+  previewBatch(operations: CanvasOperation[], options: { emit?: boolean } = {}): void {
     let next = this.history.present;
     for (const operation of operations) next = applyCanvasOperation(next, operation);
     this.previewDocument = next;
-    this.emit();
+    if (options.emit !== false) this.emit();
   }
 
   cancelPreview(): void {

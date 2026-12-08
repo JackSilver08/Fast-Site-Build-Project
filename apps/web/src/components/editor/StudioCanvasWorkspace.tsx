@@ -5,6 +5,7 @@ import {
   EditorStore,
   InteractionController,
   canvasDocumentToLegacyPuck,
+  type ResizeHandle,
   type CanvasDocument,
   type NodeId,
   type LegacyPageData,
@@ -56,6 +57,29 @@ function flattenNodes(document: CanvasDocument, ids: NodeId[] = document.rootIds
   });
 }
 
+function handleStyle(handle: ResizeHandle, bounds: Bounds): React.CSSProperties {
+  const size = 10;
+  const half = size / 2;
+  const base: React.CSSProperties = {
+    position: "absolute",
+    width: size,
+    height: size,
+    padding: 0,
+    border: "2px solid #3b82f6",
+    borderRadius: handle.length === 1 ? 4 : 2,
+    background: "#fff",
+    boxShadow: "0 1px 3px rgba(15,23,42,.28)",
+    pointerEvents: "auto",
+    zIndex: 100000,
+  };
+  const cursor = handle === "n" || handle === "s" ? "ns-resize"
+    : handle === "e" || handle === "w" ? "ew-resize"
+      : handle === "ne" || handle === "sw" ? "nesw-resize" : "nwse-resize";
+  const left = handle.includes("w") ? bounds.left - half : handle.includes("e") ? bounds.left + bounds.width - half : bounds.left + bounds.width / 2 - half;
+  const top = handle.includes("n") ? bounds.top - half : handle.includes("s") ? bounds.top + bounds.height - half : bounds.top + bounds.height / 2 - half;
+  return { ...base, left, top, cursor };
+}
+
 export function StudioCanvasWorkspace({
   pageId,
   title,
@@ -78,6 +102,7 @@ export function StudioCanvasWorkspace({
   const renderRootRef = useRef<HTMLDivElement | null>(null);
   const [bounds, setBounds] = useState<Record<NodeId, Bounds>>({});
   const [viewport] = useState({ zoom: 1, panX: 0, panY: 0 });
+  const transientFrameRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");
 
@@ -195,12 +220,47 @@ export function StudioCanvasWorkspace({
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!controller.isDragging) return;
+    if (!controller.isInteracting) return;
     controller.pointerMove({ x: event.clientX, y: event.clientY }, viewport);
+    if (controller.isResizing) controller.resizeMove({ x: event.clientX, y: event.clientY }, viewport);
+
+    // Keep pointer feedback on the compositor path. The canonical store is
+    // updated only on pointerup, so Puck and the layer tree do not rerender
+    // once per pointer event.
+    if (transientFrameRef.current === null) {
+      transientFrameRef.current = requestAnimationFrame(() => {
+        transientFrameRef.current = null;
+        const id = controller.activeNodeId;
+        const frame = controller.activeFrame;
+        const root = renderRootRef.current;
+        if (!id || !frame || !root) return;
+        const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
+        if (!element) return;
+        Object.assign(element.style, {
+          left: `${frame.x}px`,
+          top: `${frame.y}px`,
+          width: `${frame.width}px`,
+          height: `${frame.height}px`,
+          transform: `rotate(${frame.rotation}deg)`,
+        });
+      });
+    }
   };
 
   const handlePointerUp = () => {
     if (controller.isDragging) controller.pointerUp();
+    if (controller.isResizing) controller.resizeUp();
+    if (transientFrameRef.current !== null) {
+      cancelAnimationFrame(transientFrameRef.current);
+      transientFrameRef.current = null;
+    }
+  };
+
+  const handleResizeStart = (handle: ResizeHandle, event: ReactPointerEvent<HTMLElement>) => {
+    if (!selectedId || !isFreeformSelection || selectedNode?.locked) return;
+    event.preventDefault();
+    event.stopPropagation();
+    controller.resizeStart(selectedId, handle, { x: event.clientX, y: event.clientY }, viewport);
   };
 
   const handleInsertShape = () => {
@@ -352,7 +412,7 @@ export function StudioCanvasWorkspace({
             }}
           >
             {renderWithCanvasContext(legacyRenderData)}
-            <div className="studio-v2-selection-layer" aria-hidden="true">
+            <div className="studio-v2-selection-layer">
               {snapshot.selectedIds.map((id) => {
                 const rect = bounds[id];
                 if (!rect) return null;
@@ -388,6 +448,20 @@ export function StudioCanvasWorkspace({
                     }}
                   >↻ 15°</button>
                 </div>
+              )}
+              {selectedBounds && isFreeformSelection && (
+                <>
+                  {(["nw", "n", "ne", "w", "e", "sw", "s", "se"] as const).map((handle) => (
+                    <button
+                      key={handle}
+                      type="button"
+                      aria-label={`Resize ${handle}`}
+                      data-studio-control
+                      onPointerDown={(event) => handleResizeStart(handle, event)}
+                      style={handleStyle(handle, selectedBounds)}
+                    />
+                  ))}
+                </>
               )}
             </div>
           </div>

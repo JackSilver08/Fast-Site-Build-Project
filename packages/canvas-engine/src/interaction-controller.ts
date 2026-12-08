@@ -77,7 +77,7 @@ export class InteractionController {
         x: this.drag.frameCurrent.x,
         y: this.drag.frameCurrent.y,
       },
-    });
+    }, { emit: false });
   }
 
   pointerUp(): void {
@@ -108,7 +108,7 @@ export class InteractionController {
     const point = screenToCanvas(screenPoint, viewport);
     const delta = { x: point.x - this.resize.pointerStart.x, y: point.y - this.resize.pointerStart.y };
     this.resize.frameCurrent = resizeFrame(this.resize.frameStart, this.resize.handle, delta);
-    this.store.preview({ type: "node.resize", nodeId: this.resize.nodeId, frame: this.resize.frameCurrent });
+    this.store.preview({ type: "node.resize", nodeId: this.resize.nodeId, frame: this.resize.frameCurrent }, { emit: false });
   }
 
   resizeUp(): void {
@@ -149,7 +149,7 @@ export class InteractionController {
       this.selectionDrag!.framesCurrent[nodeId] = current;
       return { type: "node.resize" as const, nodeId, frame: { x: current.x, y: current.y } };
     });
-    this.store.previewBatch(operations);
+    this.store.previewBatch(operations, { emit: false });
   }
 
   selectionMoveUp(): void {
@@ -176,6 +176,22 @@ export class InteractionController {
 
   get isDragging(): boolean {
     return this.drag !== null;
+  }
+
+  get isResizing(): boolean {
+    return this.resize !== null;
+  }
+
+  get isInteracting(): boolean {
+    return this.isDragging || this.isResizing;
+  }
+
+  get activeNodeId(): NodeId | null {
+    return this.drag?.nodeId ?? this.resize?.nodeId ?? this.selectionDrag?.nodeIds[0] ?? null;
+  }
+
+  get activeFrame(): FreeformFrame | null {
+    return this.drag?.frameCurrent ?? this.resize?.frameCurrent ?? null;
   }
 
   private resize: { nodeId: NodeId; handle: ResizeHandle; pointerStart: CanvasPoint; frameStart: FreeformFrame; frameCurrent: FreeformFrame } | null = null;

@@ -12,7 +12,7 @@ import {
   type NodeId,
   type LegacyPageData,
 } from "@builder/canvas-engine";
-import { PuckRender, puckConfig, FreeformParentProvider } from "@builder/registry/puck";
+import { PuckRender, puckConfig, FreeformParentProvider, type FlowEditorTargetOption } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
 import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
 import { BsIcon, type BsIconName } from "./bs-icons";
@@ -131,6 +131,7 @@ function DesignModal({
   node,
   projectId,
   pages,
+  targets,
   embedded = false,
   onClose,
   onUpdateProps,
@@ -142,6 +143,7 @@ function DesignModal({
   node: CanvasDocument["nodes"][string];
   projectId: string;
   pages: FlowPageOption[];
+  targets: FlowEditorTargetOption[];
   embedded?: boolean;
   onClose: () => void;
   onUpdateProps: (nodeId: NodeId, patch: DesignProps) => void;
@@ -336,6 +338,36 @@ function DesignModal({
                   </select>
                 )}
                 {isHeader && (
+                  <select
+                    className="studio-v2-design-item-target"
+                    aria-label={`Cuộn tới thành phần cho nút ${index + 1}`}
+                    value={(() => {
+                      const firstFlow = Array.isArray(itemProps.interactions) ? itemProps.interactions[0] as DesignProps | undefined : undefined;
+                      const firstStep = firstFlow && Array.isArray(firstFlow.steps) ? firstFlow.steps[0] as DesignProps | undefined : undefined;
+                      return firstStep?.type === "scroll_to" ? String((firstStep.params as DesignProps | undefined)?.targetElementId ?? "") : "";
+                    })()}
+                    onChange={(event) => {
+                      const targetElementId = event.target.value;
+                      onUpdateItem(node.id, slotName, index, targetElementId ? {
+                        href: `#${targetElementId}`,
+                        interactions: [{
+                          id: `flow-scroll-${String(itemProps.id ?? index)}`,
+                          trigger: "click",
+                          preventDefault: true,
+                          steps: [{
+                            id: `step-scroll-${String(itemProps.id ?? index)}`,
+                            type: "scroll_to",
+                            params: { targetElementId, behavior: "smooth" },
+                          }],
+                        }],
+                      } : { href: "#", interactions: [] });
+                    }}
+                  >
+                    <option value="">Không cuộn tới thành phần</option>
+                    {targets.map((target) => <option key={target.id} value={target.id}>{target.label} (#{target.id})</option>)}
+                  </select>
+                )}
+                {isHeader && (
                   <select value={String(itemProps.variant ?? (item.type === "Button" ? "primary" : "link"))} onChange={(event) => onUpdateItem(node.id, slotName, index, { variant: event.target.value })}>
                     {item.type === "Button" ? <><option value="primary">Nút màu</option><option value="secondary">Nút phụ</option><option value="outline">Viền</option></> : <><option value="link">Chữ</option><option value="pill">Pill</option><option value="outline">Viền</option></>}
                   </select>
@@ -359,6 +391,7 @@ export function StudioCanvasWorkspace({
   pageId,
   title,
   pages,
+  targets,
   legacyData,
   onDocumentChange,
 }: {
@@ -366,6 +399,7 @@ export function StudioCanvasWorkspace({
   pageId: string;
   title: string;
   pages: FlowPageOption[];
+  targets: FlowEditorTargetOption[];
   legacyData: LegacyPageData;
   onDocumentChange: (nextData: Data) => void;
 }) {
@@ -1206,6 +1240,7 @@ export function StudioCanvasWorkspace({
             node={selectedNode}
             projectId={projectId}
             pages={pages}
+            targets={targets}
             onClose={() => store.clearSelection()}
             onUpdateProps={updateDesignProps}
             onUpdateStyle={updateDesignStyle}

@@ -15,6 +15,7 @@ import {
   type CanonicalPuckData,
   type PreviewRuntimeHandlers,
   type ThemeTokens,
+  type FlowEditorTargetOption,
 } from "@builder/registry/puck";
 import { BsIcon } from "@/components/editor/bs-icons";
 
@@ -129,6 +130,10 @@ export function BuilderWorkspace({
     pagesList.find((p) => p.id === activePageId) ?? pagesList[0]!;
 
   const [data, setData] = useState<Data>(activePage.dataJson);
+  const flowTargets = useMemo<FlowEditorTargetOption[]>(
+    () => extractFlowTargetsFromDocument(data as unknown as CanonicalPuckData).targets,
+    [data]
+  );
   const [title, setTitle] = useState(projectName);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(projectName);
@@ -219,6 +224,21 @@ export function BuilderWorkspace({
         element.style.transform = scale < 0.999 ? `scale(${scale})${baseTransform ? ` ${baseTransform}` : ""}` : baseTransform;
         element.style.transformOrigin = baseTransform ? (base.transformOrigin || "center center") : "top left";
       });
+      if (previewViewport === "mobile") {
+        const header = pageRoot.querySelector<HTMLElement>("header");
+        const headerRect = header?.getBoundingClientRect();
+        const mobileHeaderBottom = headerRect ? headerRect.bottom - rootRect.top : 0;
+        freeformElements.forEach((element) => {
+          if (header?.contains(element)) return;
+          const rect = element.getBoundingClientRect();
+          const currentTop = rect.top - rootRect.top;
+          const minimumTop = mobileHeaderBottom + 12;
+          if (currentTop < minimumTop) {
+            const top = Number.parseFloat(element.style.top);
+            if (Number.isFinite(top)) element.style.top = `${top + minimumTop - currentTop}px`;
+          }
+        });
+      }
       const footerHeight = footer.getBoundingClientRect().height;
       let maxBottom = pageRoot.clientHeight;
       pageRoot.querySelectorAll<HTMLElement>("*").forEach((element) => {
@@ -927,7 +947,7 @@ export function BuilderWorkspace({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           {viewMode === "edit" && (
-            <StudioCanvasWorkspace key={activePage.documentId} projectId={projectId} pageId={activePage.documentId} title={activePage.title} pages={pagesList.map(({ id, route, title: pageTitle }) => ({ id, route, title: pageTitle }))} legacyData={data as unknown as LegacyPageData} onDocumentChange={handleEditorChange} />
+            <StudioCanvasWorkspace key={activePage.documentId} projectId={projectId} pageId={activePage.documentId} title={activePage.title} pages={pagesList.map(({ id, route, title: pageTitle }) => ({ id, route, title: pageTitle }))} targets={flowTargets} legacyData={data as unknown as LegacyPageData} onDocumentChange={handleEditorChange} />
           )}
           {viewMode === "preview" && (
             <div className="flex h-full flex-col bg-slate-900">

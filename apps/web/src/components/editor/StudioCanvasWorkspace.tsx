@@ -144,13 +144,19 @@ export function StudioCanvasWorkspace({
     const root = renderRootRef.current;
     if (!root) return;
     const nodes = snapshot.document.nodes;
+    root.querySelectorAll<HTMLElement>("[data-canvas-flow-root]").forEach((element) => {
+      delete element.dataset.canvasFlowRoot;
+      element.style.removeProperty("display");
+      element.style.removeProperty("flex-direction");
+      element.style.removeProperty("min-height");
+    });
     // Remove previous Canvas annotations and styles so visibility/frame edits cannot linger.
     root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => {
       delete element.dataset.canvasId;
       delete element.dataset.canvasType;
       delete element.dataset.canvasLayout;
       delete element.dataset.canvasParentId;
-      for (const property of ["position", "left", "top", "width", "height", "transform", "transform-origin", "z-index", "visibility"]) {
+      for (const property of ["position", "left", "top", "width", "height", "transform", "transform-origin", "z-index", "visibility", "margin-top"]) {
         element.style.removeProperty(property);
       }
     });
@@ -181,6 +187,20 @@ export function StudioCanvasWorkspace({
         }
       }
       element.style.visibility = node.visible ? "" : "hidden";
+    }
+    const rootElements = snapshot.document.rootIds
+      .map((id) => root.ownerDocument.getElementById(id))
+      .filter((element): element is HTMLElement => Boolean(element && root.contains(element)));
+    const footerElement = rootElements.find((element) => element.dataset.canvasType === "Footer");
+    const flowRoot = rootElements[0]?.parentElement;
+    if (footerElement && flowRoot && rootElements.every((element) => element.parentElement === flowRoot)) {
+      // Flow root fills the artboard; margin-top:auto pushes the Footer to
+      // the actual page bottom while keeping it in normal document flow.
+      flowRoot.dataset.canvasFlowRoot = "true";
+      flowRoot.style.display = "flex";
+      flowRoot.style.flexDirection = "column";
+      flowRoot.style.minHeight = "100%";
+      footerElement.style.marginTop = "auto";
     }
     const frame = requestAnimationFrame(measureSelection);
     const observer = typeof ResizeObserver !== "undefined"

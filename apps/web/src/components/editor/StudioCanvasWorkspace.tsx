@@ -105,10 +105,20 @@ export function StudioCanvasWorkspace({
     const root = renderRootRef.current;
     if (!root) return;
     const nodes = snapshot.document.nodes;
+    // Remove previous Canvas annotations and styles so visibility/frame edits cannot linger.
+    root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => {
+      delete element.dataset.canvasId;
+      delete element.dataset.canvasType;
+      delete element.dataset.canvasLayout;
+      delete element.dataset.canvasParentId;
+      for (const property of ["position", "left", "top", "width", "height", "transform", "transform-origin", "z-index", "visibility"]) {
+        element.style.removeProperty(property);
+      }
+    });
     for (const id of Object.keys(nodes)) {
+      const node = nodes[id]!;
       const element = root.ownerDocument.getElementById(id);
       if (!element || !root.contains(element)) continue;
-      const node = nodes[id]!;
       element.dataset.canvasId = id;
       element.dataset.canvasType = node.type;
       element.dataset.canvasLayout = node.layout.mode;

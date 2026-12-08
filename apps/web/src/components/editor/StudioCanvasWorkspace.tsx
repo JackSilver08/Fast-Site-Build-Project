@@ -4,7 +4,6 @@ import {
   createFreeformNode,
   EditorStore,
   InteractionController,
-  legacyPuckToCanvasDocument,
   canvasDocumentToLegacyPuck,
   type CanvasDocument,
   type NodeId,
@@ -12,8 +11,9 @@ import {
 } from "@builder/canvas-engine";
 import { PuckRender, puckConfig } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import "../editor/studio-canvas.css";
+import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import "./studio-canvas.css";
 
 interface Bounds {
   left: number;
@@ -59,11 +59,11 @@ export function StudioCanvasWorkspace({
   legacyData: LegacyPageData;
   onDocumentChange: (nextData: Data) => void;
 }) {
-  const initialDocument = useMemo(
-    () => legacyPuckToCanvasDocument(legacyData, { id: pageId, title }),
-    [pageId, legacyData, title],
-  );
-  const store = useMemo(() => new EditorStore(initialDocument), [initialDocument]);
+  // The page key controls lifecycle. Parent rerenders and autosave echoes must
+  // never reconstruct this store or reset Canvas selection/history.
+  const [store] = useState(() => new EditorStore(
+    legacyPageToCanvasDocument(legacyData, { id: pageId, title }),
+  ));
   const controller = useMemo(() => new InteractionController(store), [store]);
   const snapshot = useEditorSnapshot(store);
   const artboardRef = useRef<HTMLDivElement | null>(null);
@@ -131,7 +131,7 @@ export function StudioCanvasWorkspace({
   const selectedNode = selectedId ? snapshot.document.nodes[selectedId] : undefined;
   const isFreeformSelection = selectedNode?.layout.mode === "freeform";
 
-  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     const nodeElement = target.closest<HTMLElement>("[data-canvas-id]");
     if (!nodeElement) {
@@ -144,10 +144,12 @@ export function StudioCanvasWorkspace({
     event.preventDefault();
     event.stopPropagation();
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
-    store.select(id, { additive });
-    if (snapshot.document.nodes[id]?.layout.mode === "freeform" && !snapshot.document.nodes[id]?.locked) {
+    const node = snapshot.document.nodes[id];
+    if (node?.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
       controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, { additive });
+    } else {
+      store.select(id, { additive });
     }
   };
 
@@ -200,9 +202,10 @@ export function StudioCanvasWorkspace({
         store.clearSelection();
       } else if ((event.key === "Delete" || event.key === "Backspace") && snapshot.selectedIds.length) {
         event.preventDefault();
-        for (const id of [...snapshot.selectedIds].reverse()) {
-          if (store.document.nodes[id]) store.apply({ type: "node.delete", nodeId: id });
-        }
+        const operations = [...snapshot.selectedIds].reverse()
+          .filter((id) => store.document.nodes[id])
+          .map((nodeId) => ({ type: "node.delete" as const, nodeId }));
+        if (operations.length) store.applyBatch(operations);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -210,7 +213,12 @@ export function StudioCanvasWorkspace({
   }, [controller, snapshot.selectedIds, store]);
 
   useEffect(() => {
+    let isInitialSnapshot = true;
     const unsubscribe = store.subscribe((next) => {
+      if (isInitialSnapshot) {
+        isInitialSnapshot = false;
+        return;
+      }
       const converted = canvasDocumentToLegacyPuck(next.document);
       onDocumentChange(converted as unknown as Data);
     });
@@ -329,7 +337,11 @@ export function StudioCanvasWorkspace({
                   <span> {Math.round(selectedBounds.width)} × {Math.round(selectedBounds.height)} </span>
                   <button
                     type="button"
-                    onClick={() => selectedId && store.apply({ type: "node.rotate", nodeId: selectedId, rotation: ((selectedNode.layout as { mode: "freeform"; frame: { rotation: number } }).frame.rotation + 15) % 360 })}
+                    onClick={() => {
+                      if (selectedId && selectedNode?.layout.mode === "freeform") {
+                        store.apply({ type: "node.rotate", nodeId: selectedId, rotation: (selectedNode.layout.frame.rotation + 15) % 360 });
+                      }
+                    }}
                   >↻ 15°</button>
                 </div>
               )}
@@ -350,8 +362,9 @@ export function StudioCanvasWorkspace({
             <label>
               Tên lớp
               <input
-                value={nodeLabel(selectedNode)}
+                value={selectedNode.name ?? ""}
                 onChange={(event) => store.apply({ type: "node.update", nodeId: selectedNode.id, patch: { name: event.target.value } })}
+                placeholder={nodeLabel(selectedNode)}
               />
             </label>
             <label>

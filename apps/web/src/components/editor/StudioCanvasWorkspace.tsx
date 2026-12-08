@@ -115,6 +115,17 @@ const SHAPE_ACTIONS: Array<{
   { shapeType: "line", label: "Đường thẳng", icon: "dash-lg" },
 ];
 
+const TEXT_ACTIONS: Array<{
+  type: "Heading" | "TextBlock";
+  label: string;
+  icon: BsIconName;
+}> = [
+  { type: "Heading", label: "H1", icon: "type" },
+  { type: "Heading", label: "H2", icon: "type" },
+  { type: "Heading", label: "H3", icon: "type" },
+  { type: "TextBlock", label: "P", icon: "file-earmark-text" },
+];
+
 function DesignModal({
   node,
   projectId,
@@ -670,6 +681,24 @@ export function StudioCanvasWorkspace({
     store.select(id);
   };
 
+  const handleInsertText = (type: "Heading" | "TextBlock", variant: "h1" | "h2" | "h3" | "p") => {
+    const isHeading = type === "Heading";
+    const id = `${isHeading ? "heading" : "text"}-${crypto.randomUUID()}`;
+    store.apply({
+      type: "node.insert",
+      node: createFreeformNode({
+        id,
+        type,
+        name: isHeading ? `Tiêu đề ${variant.toUpperCase()}` : "Đoạn văn bản",
+        props: isHeading
+          ? { text: "Tiêu đề mới", level: variant, align: "left", visualStyle: { fontSize: variant === "h1" ? 40 : variant === "h2" ? 32 : 24 } }
+          : { content: "Nội dung đoạn văn mới", align: "left", visualStyle: { fontSize: 18 } },
+        frame: { x: 120, y: isHeading ? 120 : 220, width: 460, height: isHeading ? 72 : 110, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
+      }),
+    });
+    store.select(id);
+  };
+
   const uploadImage = async (file: File, replaceNodeId?: NodeId) => {
     setIsUploadingImage(true);
     try {
@@ -825,6 +854,18 @@ export function StudioCanvasWorkspace({
 
   const legacyRenderData = canvasDocumentToLegacyPuck(snapshot.document) as unknown as Data;
   const allNodes = flattenNodes(snapshot.document);
+  const selectedTextStyle = selectedNode ? asDesignProps(selectedNode.props.visualStyle) : {};
+  const updateSelectedProps = (patch: DesignProps) => {
+    if (!selectedNode) return;
+    store.apply({
+      type: "node.update",
+      nodeId: selectedNode.id,
+      patch: { props: { ...selectedNode.props, ...patch } },
+    });
+  };
+  const updateSelectedTextStyle = (patch: DesignProps) => {
+    updateSelectedProps({ visualStyle: { ...selectedTextStyle, ...patch } });
+  };
 
   return (
     <div className="studio-v2-workspace">
@@ -863,6 +904,21 @@ export function StudioCanvasWorkspace({
                 }}
               />
             </label>
+          </div>
+          <div className="studio-v2-library-heading"><span>Văn bản</span><span>4</span></div>
+          <div className="studio-v2-text-actions">
+            {TEXT_ACTIONS.map((item) => (
+              <button
+                key={`${item.type}-${item.label}`}
+                type="button"
+                title={item.type === "Heading" ? `Thêm tiêu đề ${item.label}` : "Thêm đoạn văn"}
+                aria-label={item.type === "Heading" ? `Thêm tiêu đề ${item.label}` : "Thêm đoạn văn"}
+                onClick={() => handleInsertText(item.type, item.type === "Heading" ? item.label.toLowerCase() as "h1" | "h2" | "h3" : "p")}
+              >
+                <BsIcon name={item.icon} className="h-4 w-4" />
+                <span>{item.label}</span>
+              </button>
+            ))}
           </div>
           <div className="studio-v2-library-heading"><span>Bố cục website</span><span>2</span></div>
           <div className="studio-v2-layout-actions">
@@ -1141,6 +1197,60 @@ export function StudioCanvasWorkspace({
             </label>
             {selectedNode.layout.mode === "freeform" ? (
               <>
+                {(selectedNode.type === "Heading" || selectedNode.type === "TextBlock") && (
+                  <div className="studio-v2-text-style" data-studio-control>
+                    <div className="studio-v2-shape-style-title"><BsIcon name="type" className="h-3.5 w-3.5" /> Nội dung & kiểu chữ</div>
+                    <label>
+                      {selectedNode.type === "Heading" ? "Tiêu đề" : "Nội dung"}
+                      {selectedNode.type === "Heading" ? (
+                        <input
+                          value={String(selectedNode.props.text ?? "")}
+                          onChange={(event) => updateSelectedProps({ text: event.target.value })}
+                        />
+                      ) : (
+                        <textarea
+                          value={String(selectedNode.props.content ?? "")}
+                          onChange={(event) => updateSelectedProps({ content: event.target.value })}
+                          rows={4}
+                        />
+                      )}
+                    </label>
+                    {selectedNode.type === "Heading" && (
+                      <label>
+                        Thẻ tiêu đề
+                        <select value={String(selectedNode.props.level ?? "h2")} onChange={(event) => updateSelectedProps({ level: event.target.value })}>
+                          <option value="h1">H1 — Tiêu đề lớn</option>
+                          <option value="h2">H2 — Tiêu đề mục</option>
+                          <option value="h3">H3 — Tiêu đề nhỏ</option>
+                        </select>
+                      </label>
+                    )}
+                    <div className="studio-v2-text-style-grid">
+                      <label>
+                        Cỡ chữ (px)
+                        <input
+                          type="number"
+                          min={10}
+                          max={120}
+                          value={Number(selectedTextStyle.fontSize ?? (selectedNode.type === "Heading" ? 32 : 18))}
+                          onChange={(event) => updateSelectedTextStyle({ fontSize: Math.min(120, Math.max(10, Number(event.target.value) || 10)) })}
+                        />
+                      </label>
+                      <label>
+                        Màu chữ
+                        <input type="color" value={colorInputValue(selectedTextStyle.textColor, "#0f172a")} onChange={(event) => updateSelectedTextStyle({ textColor: event.target.value })} />
+                      </label>
+                    </div>
+                    <label>
+                      Căn lề
+                      <select value={String(selectedTextStyle.textAlign ?? selectedNode.props.align ?? "left")} onChange={(event) => updateSelectedTextStyle({ textAlign: event.target.value })}>
+                        <option value="left">Trái</option>
+                        <option value="center">Giữa</option>
+                        <option value="right">Phải</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
                 {selectedNode.type === "ShapeBlock" && (() => {
                   const shapeStyle = asDesignProps(selectedNode.props.visualStyle);
                   const updateShapeStyle = (patch: DesignProps) => store.apply({

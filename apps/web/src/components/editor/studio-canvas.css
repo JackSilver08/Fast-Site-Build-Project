@@ -172,6 +172,14 @@
 .studio-v2-shape-style-grid input[type="color"] { width: 100%; height: 30px; padding: 2px; border: 1px solid rgba(148,163,184,.35); border-radius: 6px; background: #12223a; cursor: pointer; }
 .studio-v2-shape-transparent { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px dashed rgba(148,163,184,.4); border-radius: 6px; padding: 6px 8px; color: #cbd5e1; font-size: 10px; font-weight: 600; }
 .studio-v2-shape-transparent:hover { border-color: #4f75ff; color: #fff; background: rgba(79,117,255,.16); }
+.studio-v2-text-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-bottom: 10px; }
+.studio-v2-text-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; border: 1px solid rgba(79,117,255,.3); border-radius: 6px; background: rgba(79,117,255,.08); color: #cbd5e1; font-size: 11px; font-weight: 700; }
+.studio-v2-text-actions button:hover { border-color: #4f75ff; background: rgba(79,117,255,.2); color: #fff; }
+.studio-v2-text-style { display: flex; flex-direction: column; gap: 9px; padding: 9px; border: 1px solid rgba(79,117,255,.28); border-radius: 8px; background: rgba(79,117,255,.08); }
+.studio-v2-text-style textarea, .studio-v2-text-style select { width: 100%; border: 1px solid rgba(148,163,184,.2); border-radius: 6px; background: #091324; color: #e2e8f0; padding: 7px 8px; outline: none; resize: vertical; }
+.studio-v2-text-style textarea:focus, .studio-v2-text-style select:focus { border-color: #4f75ff; }
+.studio-v2-text-style-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.studio-v2-text-style-grid input[type="color"] { width: 100%; height: 30px; padding: 2px; border: 1px solid rgba(148,163,184,.35); border-radius: 6px; background: #12223a; cursor: pointer; }
 .studio-v2-toggle { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .studio-v2-muted { padding: 12px; color: #8298b4; font-size: 11px; line-height: 1.6; }
 .studio-v2-design-modal {

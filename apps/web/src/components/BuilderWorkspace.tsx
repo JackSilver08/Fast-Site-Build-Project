@@ -789,6 +789,7 @@ export function BuilderWorkspace({
             )}
           </div>
         </div>
+      </header>
 
         {/* Center/Right: Mode Switcher + Export + AI */}
         <div className="flex items-center gap-1.5">
@@ -805,7 +806,9 @@ export function BuilderWorkspace({
               Thử lại
             </button>
           )}
+        </div>
 
+        <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           {viewMode === "edit" && (
             <StudioCanvasWorkspace
               key={activePage.documentId}

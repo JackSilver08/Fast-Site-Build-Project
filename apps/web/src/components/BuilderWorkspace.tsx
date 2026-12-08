@@ -1,14 +1,15 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Data } from "@puckeditor/core";
-import "@puckeditor/core/dist/index.css";
+import { StudioCanvasWorkspace } from "@/components/editor/StudioCanvasWorkspace";
+import type { LegacyPageData } from "@builder/canvas-engine";
 import {
   DEFAULT_THEME_TOKENS,
   extractFlowTargetsFromDocument,
   GOOGLE_FONT_OPTIONS,
-  PuckRender,
+  PuckRender as PuckPreviewRender,
   puckConfig,
   setFlowEditorContext,
   type CanonicalPuckData,
@@ -797,16 +798,7 @@ export function BuilderWorkspace({
               <BsIcon name="exclamation-circle" className="h-3.5 w-3.5" /> Thử lại
             </button>
           )}
-          {viewMode === "edit" && (
-            <div className="hidden items-center gap-0.5 rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px] sm:flex">
-              <button type="button" onClick={() => setShowGrid((prev) => !prev)} title="Bật/tắt lưới căn chỉnh (20px)" className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${showGrid ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"}`}>
-                <BsIcon name="grid-3x3" className="h-3 w-3" /> Lưới
-              </button>
-              <button type="button" onClick={() => setSnapEnabled((prev) => !prev)} title="Bật/tắt snap" className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${snapEnabled ? "bg-pink-600 text-white" : "text-slate-400 hover:text-white"}`}>
-                <BsIcon name="magnet" className="h-3 w-3" /> Snap
-              </button>
-            </div>
-          )}
+
           <div className="flex items-center rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
             <button type="button" onClick={() => setViewMode("edit")} className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${viewMode === "edit" ? "bg-[#4f75ff] text-white" : "text-slate-400 hover:text-white"}`}>
               <BsIcon name="pencil" className="h-3 w-3" /> Thiết kế

@@ -603,6 +603,9 @@ body:has(#frame-root) {
   color: #0f172a;
   box-shadow: 12px 0 30px rgb(15 23 42 / 0.2);
 }
+.studio-header-drawer[aria-hidden="true"] {
+  display: none;
+}
 .studio-header-drawer-inner {
   display: flex;
   min-height: 100%;

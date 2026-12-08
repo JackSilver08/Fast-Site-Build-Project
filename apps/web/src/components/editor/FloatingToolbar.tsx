@@ -8,6 +8,7 @@ import {
   type ComponentData,
 } from "@puckeditor/core";
 import type { ElementFrame, ElementLayerMeta } from "@builder/registry";
+import { commitPuckFrame, previewPuckFrame } from "@/lib/canvas-puck-adapter";
 import { BsIcon, type BsIconName } from "./bs-icons";
 import { useCanvasOverlay } from "./CanvasOverlayState";
 import { ImageCropMode } from "./ImageCropMode";
@@ -21,6 +22,164 @@ interface ComponentOverlayProps {
   isSelected: boolean;
   componentId: string;
   componentType: string;
+}
+
+function MultiSelectionOverlay({ ids }: { ids: string[] }) {
+  const hostRef = useRef<HTMLDivElement | null>(null);
+  const getPuck = useGetPuck();
+  const [bounds, setBounds] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+
+  const getScale = (target: HTMLElement) => {
+    const slot = target.closest<HTMLElement>("[data-freeform-frame], [data-group-block]") ?? target.parentElement;
+    if (!slot || slot.offsetWidth <= 0) return 1;
+    const ratio = slot.getBoundingClientRect().width / slot.offsetWidth;
+    return Number.isFinite(ratio) && ratio > 0.05 ? ratio : 1;
+  };
+
+  const moveGroup = (ev: React.PointerEvent<HTMLDivElement>) => {
+    if (!bounds || ev.button !== 0) return;
+    const host = hostRef.current;
+    if (!host) return;
+    const doc = host.ownerDocument;
+    const firstId = ids[0];
+    if (!firstId) return;
+    const firstTarget = doc.getElementById(firstId);
+    if (!firstTarget) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const scale = getScale(firstTarget);
+    const startClientX = ev.clientX;
+    const startClientY = ev.clientY;
+    const starts = ids.flatMap((id) => {
+      const item = getPuck().getItemById(id);
+      const frame = (item?.props as Record<string, unknown> | undefined)?.frame as ElementFrame | undefined;
+      if (!item || typeof frame?.x !== "number" || typeof frame.y !== "number") return [];
+      return [{ id, frame: { ...frame }, element: doc.getElementById(id) }];
+    });
+    if (starts.length === 0) return;
+
+    const overlay = ev.currentTarget;
+    overlay.setPointerCapture(ev.pointerId);
+    let latestDelta = { x: 0, y: 0 };
+    let raf = 0;
+    let moved = false;
+
+    const apply = (delta: { x: number; y: number }, recordHistory: boolean) => {
+      starts.forEach(({ id, frame, element }) => {
+        const next = {
+          ...frame,
+          x: Math.round((frame.x as number) + delta.x),
+          y: Math.round((frame.y as number) + delta.y),
+        };
+        if (element) {
+          element.style.left = `${next.x}px`;
+          element.style.top = `${next.y}px`;
+        }
+        if (recordHistory) commitPuckFrame(getPuck(), id, next);
+        else previewPuckFrame(getPuck(), id, next);
+      });
+    };
+
+    const onMove = (moveEv: PointerEvent) => {
+      const dx = (moveEv.clientX - startClientX) / scale;
+      const dy = (moveEv.clientY - startClientY) / scale;
+      moved = moved || Math.hypot(dx * scale, dy * scale) >= 3;
+      latestDelta = { x: dx, y: dy };
+      if (raf) cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => apply(latestDelta, false));
+    };
+    const finish = (endEv: PointerEvent, cancelled = false) => {
+      if (raf) cancelAnimationFrame(raf);
+      overlay.removeEventListener("pointermove", onMove);
+      overlay.removeEventListener("pointerup", onUp);
+      overlay.removeEventListener("pointercancel", onCancel);
+      try { overlay.releasePointerCapture(endEv.pointerId); } catch { /* capture may already be released */ }
+      if (cancelled || !moved) {
+        apply({ x: 0, y: 0 }, false);
+        return;
+      }
+      // Preview all items first, then record the already-composed state once.
+      starts.slice(0, -1).forEach(({ id, frame }) => previewPuckFrame(getPuck(), id, {
+        ...frame,
+        x: Math.round((frame.x as number) + latestDelta.x),
+        y: Math.round((frame.y as number) + latestDelta.y),
+      }));
+      const last = starts.at(-1);
+      if (!last) return;
+      commitPuckFrame(getPuck(), last.id, {
+        ...last.frame,
+        x: Math.round((last.frame.x as number) + latestDelta.x),
+        y: Math.round((last.frame.y as number) + latestDelta.y),
+      });
+    };
+    const onUp = (upEv: PointerEvent) => finish(upEv);
+    const onCancel = (cancelEv: PointerEvent) => finish(cancelEv, true);
+    overlay.addEventListener("pointermove", onMove);
+    overlay.addEventListener("pointerup", onUp);
+    overlay.addEventListener("pointercancel", onCancel);
+  };
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    const cleanup = registerOverlayPortal(host, { disableDrag: true });
+    const measure = () => {
+      const doc = host.ownerDocument;
+      const hostRect = host.getBoundingClientRect();
+      const rects = ids
+        .map((id) => doc.getElementById(id)?.getBoundingClientRect())
+        .filter((rect): rect is DOMRect => Boolean(rect && rect.width > 0 && rect.height > 0));
+      if (rects.length === 0) {
+        setBounds(null);
+        return;
+      }
+      const left = Math.min(...rects.map((rect) => rect.left)) - hostRect.left;
+      const top = Math.min(...rects.map((rect) => rect.top)) - hostRect.top;
+      const right = Math.max(...rects.map((rect) => rect.right)) - hostRect.left;
+      const bottom = Math.max(...rects.map((rect) => rect.bottom)) - hostRect.top;
+      setBounds({ left, top, width: right - left, height: bottom - top });
+    };
+    const raf = requestAnimationFrame(measure);
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    ids.forEach((id) => {
+      const target = host.ownerDocument.getElementById(id);
+      if (target) resizeObserver?.observe(target);
+    });
+    const onResize = () => requestAnimationFrame(measure);
+    host.ownerDocument.defaultView?.addEventListener("resize", onResize);
+    return () => {
+      cancelAnimationFrame(raf);
+      resizeObserver?.disconnect();
+      host.ownerDocument.defaultView?.removeEventListener("resize", onResize);
+      if (typeof cleanup === "function") cleanup();
+    };
+  }, [ids]);
+
+  return (
+    <div ref={hostRef} data-puck-overlay-portal="true" style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 52 }}>
+      {bounds && (
+        <div
+          aria-label={`${ids.length} layers selected`}
+          style={{
+            position: "absolute",
+            left: bounds.left - 4,
+            top: bounds.top - 4,
+            width: bounds.width + 8,
+            height: bounds.height + 8,
+            border: "1px solid #6366f1",
+            borderRadius: 3,
+            pointerEvents: "auto",
+            boxShadow: "0 0 0 1px rgba(255,255,255,0.85)",
+          }}
+          onPointerDown={moveGroup}
+        >
+          <span className="absolute -top-6 left-0 rounded bg-indigo-600 px-1.5 py-0.5 text-[10px] font-semibold text-white shadow">
+            {ids.length} layers
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 const TEXT_TYPES = new Set([
@@ -74,10 +233,11 @@ const FloatingToolbarInner = memo(function FloatingToolbarInner({
   const parent = getParentById(componentId);
   if (!item) return null;
 
-  const isFreeformChild =
-    parent?.type === "FreeformFrame" || parent?.type === "GroupBlock";
   const props = (item.props ?? {}) as Record<string, unknown>;
   const frame = (props.frame as ElementFrame | undefined) ?? {};
+  const isFreeformChild =
+    parent?.type === "FreeformFrame" || parent?.type === "GroupBlock" ||
+    (componentType === "ShapeBlock" && typeof frame.x === "number" && typeof frame.y === "number");
   const layer = (props.layer as ElementLayerMeta | undefined) ?? {};
   const isLocked = Boolean(layer.locked);
   const visualStyle = ((props.visualStyle as Record<string, unknown>) ?? {}) as Record<
@@ -577,13 +737,16 @@ export function FloatingComponentOverlay({
   componentId,
   componentType,
 }: ComponentOverlayProps) {
-  const { croppingId } = useCanvasOverlay();
+  const { croppingId, selectedLayerIds } = useCanvasOverlay();
 
   return (
     <>
       {children}
       {isSelected && (
         <>
+          {selectedLayerIds.length > 1 && selectedLayerIds[0] === componentId && (
+            <MultiSelectionOverlay ids={selectedLayerIds} />
+          )}
           <TransformHandles
             componentId={componentId}
             componentType={componentType}

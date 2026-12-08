@@ -104,3 +104,108 @@ test("cancelled drag discards preview without adding history", () => {
   if (node?.layout.mode === "freeform") assert.equal(node.layout.frame.x, 10);
   assert.equal(store.getSnapshot().canUndo, false);
 });
+
+test("resize previews through the store and commits one undoable operation", () => {
+  const store = new EditorStore(documentFixture());
+  const controller = new InteractionController(store);
+  const viewport = { zoom: 1, panX: 0, panY: 0 };
+  controller.resizeStart("shape", "se", { x: 110, y: 100 }, viewport);
+  controller.resizeMove({ x: 140, y: 120 }, viewport);
+  const preview = store.document.nodes.shape;
+  assert.equal(preview?.layout.mode, "freeform");
+  if (preview?.layout.mode === "freeform") {
+    assert.equal(preview.layout.frame.width, 130);
+    assert.equal(preview.layout.frame.height, 100);
+  }
+  controller.resizeUp();
+  store.undo();
+  const restored = store.document.nodes.shape;
+  assert.equal(restored?.layout.mode, "freeform");
+  if (restored?.layout.mode === "freeform") {
+    assert.equal(restored.layout.frame.width, 100);
+    assert.equal(restored.layout.frame.height, 80);
+  }
+});
+
+test("previewBatch is transient and commitPreviewBatch creates one history entry", () => {
+  const store = new EditorStore(documentFixture());
+  store.previewBatch([
+    { type: "node.resize", nodeId: "shape", frame: { x: 20 } },
+    { type: "node.resize", nodeId: "shape", frame: { width: 140 } },
+  ]);
+  assert.equal(store.getSnapshot().canUndo, false);
+  store.commitPreviewBatch([
+    { type: "node.resize", nodeId: "shape", frame: { x: 20 } },
+    { type: "node.resize", nodeId: "shape", frame: { width: 140 } },
+  ]);
+  assert.equal(store.getSnapshot().canUndo, true);
+  store.undo();
+  const restored = store.document.nodes.shape;
+  assert.equal(restored?.layout.mode, "freeform");
+  if (restored?.layout.mode === "freeform") {
+    assert.equal(restored.layout.frame.x, 10);
+    assert.equal(restored.layout.frame.width, 100);
+  }
+});
+
+test("multi-selection move previews atomically and commits one history entry", () => {
+  const store = new EditorStore(documentFixture());
+  const second = createFreeformNode({
+    id: "shape-2",
+    type: "Shape",
+    frame: { x: 200, y: 220, width: 60, height: 50, rotation: 0, zIndex: 2 },
+  });
+  store.apply({ type: "node.insert", node: second });
+  const controller = new InteractionController(store);
+  const viewport = { zoom: 1, panX: 0, panY: 0 };
+  controller.selectionMoveStart(["shape", "shape-2"], { x: 0, y: 0 }, viewport);
+  controller.selectionMove({ x: 30, y: 40 }, viewport);
+  controller.selectionMoveUp();
+  assert.equal(store.document.nodes.shape?.layout.mode, "freeform");
+  assert.equal(store.document.nodes["shape-2"]?.layout.mode, "freeform");
+  const first = store.document.nodes.shape;
+  const secondMoved = store.document.nodes["shape-2"];
+  if (first?.layout.mode === "freeform" && secondMoved?.layout.mode === "freeform") {
+    assert.equal(first.layout.frame.x, 40);
+    assert.equal(secondMoved.layout.frame.x, 230);
+  }
+  store.undo();
+  const restored = store.document.nodes["shape-2"];
+  assert.equal(restored?.layout.mode, "freeform");
+  if (restored?.layout.mode === "freeform") assert.equal(restored.layout.frame.x, 200);
+});
+
+test("AI preview and commit use the same transient history lifecycle", () => {
+  const store = new EditorStore(documentFixture());
+  store.previewAiOperations(
+    [{ type: "node.resize", nodeId: "shape", frame: { x: 88 } }],
+    { allowedNodeIds: new Set(["shape"]) },
+  );
+  assert.equal(store.document.nodes.shape?.layout.mode, "freeform");
+  assert.equal((store.document.nodes.shape?.layout as { frame: { x: number } }).frame.x, 88);
+  assert.equal(store.getSnapshot().canUndo, false);
+  store.commitAiOperations(
+    [{ type: "node.resize", nodeId: "shape", frame: { x: 88 } }],
+    { allowedNodeIds: new Set(["shape"]) },
+  );
+  assert.equal(store.getSnapshot().canUndo, true);
+  store.undo();
+  assert.equal((store.document.nodes.shape?.layout as { frame: { x: number } }).frame.x, 10);
+});
+
+test("AI commit promotes an insert preview instead of replaying it", () => {
+  const store = new EditorStore(documentFixture());
+  const inserted = createFreeformNode({
+    id: "ai-shape",
+    type: "Shape",
+    frame: { x: 120, y: 80, width: 40, height: 40, rotation: 0, zIndex: 2 },
+  });
+  const operation = { type: "node.insert", node: inserted } as const;
+  store.previewAiOperations([operation], { allowedNodeIds: new Set(["ai-shape"]) });
+  assert.ok(store.document.nodes["ai-shape"]);
+  store.commitAiOperations([operation], { allowedNodeIds: new Set(["ai-shape"]) });
+  assert.ok(store.document.nodes["ai-shape"]);
+  assert.equal(store.getSnapshot().canUndo, true);
+  store.undo();
+  assert.equal(store.document.nodes["ai-shape"], undefined);
+});

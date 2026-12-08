@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { Drawer, useGetPuck } from "@puckeditor/core";
 import {
   EDITABLE_TEMPLATES,
@@ -12,6 +12,7 @@ import {
   type LibraryItemMeta,
 } from "@builder/registry";
 import { BsIcon, type BsIconName } from "./bs-icons";
+import { useCanvasOverlay } from "./CanvasOverlayState";
 
 type FilterKind = "all" | "single" | "section";
 
@@ -205,6 +206,7 @@ const BASIC_OBJECT_ACTIONS: QuickInsertAction[] = [
 
 export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
   const getPuck = useGetPuck();
+  const { setLibraryDragType } = useCanvasOverlay();
 
   const [query, setQuery] = useState("");
   const [filterKind, setFilterKind] = useState<FilterKind>("all");
@@ -256,10 +258,10 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
 
   const getRootInsertIndex = (): number => {
     const { appState } = getPuck();
-    if (appState.ui.itemSelector?.zone === "root:default-zone") {
+    if (appState?.ui?.itemSelector?.zone === "root:default-zone") {
       return appState.ui.itemSelector.index + 1;
     }
-    return appState.data.content.length;
+    return Array.isArray(appState?.data?.content) ? appState.data.content.length : 0;
   };
 
   const focusInsertedBlock = (blockId: string, index: number, zone: string) => {
@@ -279,15 +281,56 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
     }, 80);
   };
 
-  const handleInsertShape = (shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line") => {
+  const handleInsertShape = (shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line", dropPoint?: { clientX: number; clientY: number }) => {
     const api = getPuck();
-    const current = api.getData();
-    const content = Array.isArray(current.content) ? current.content as Array<{ type: string }> : [];
+    // Puck 0.24 exposes the current document on the store snapshot. Older
+    // versions had a getData() helper, but that method no longer exists and
+    // causes shape insertion to crash before the insert action is dispatched.
+    const current = api?.appState?.data;
+    if (!current || !Array.isArray(current.content)) return;
+    const content = Array.isArray(current.content)
+      ? current.content as Array<{ type: string; props?: Record<string, unknown> }>
+      : [];
     const count = content.filter((item) => item.type === "ShapeBlock").length;
     const blockId = makeRandomId("shape");
-    const destinationZone = "root:default-zone";
-    const destinationIndex = getRootInsertIndex();
+    const selected = api.selectedItem;
+    const selectedProps = (selected?.props ?? {}) as { id?: string; items?: unknown[] };
+    let canvasId = selected?.type === "FreeformFrame" ? selectedProps.id : undefined;
+    const existingCanvas = content.find((item) => item.type === "FreeformFrame");
+    if (!canvasId) {
+      canvasId = (existingCanvas?.props as { id?: string } | undefined)?.id;
+    }
+    if (!canvasId) {
+      canvasId = makeRandomId("canvas");
+      api.dispatch({
+        type: "insert",
+        componentType: "FreeformFrame",
+        destinationZone: "root:default-zone",
+        destinationIndex: getRootInsertIndex(),
+        id: canvasId,
+      });
+    }
+    const destinationZone = `${canvasId}:items`;
+    // Do not call getItemById immediately after dispatching a new frame. Puck
+    // updates its derived item index on the next store turn; reading it here
+    // can dereference an incomplete appState during HMR or rapid clicks.
+    const zoneItems = current.zones?.[destinationZone];
+    const destinationIndex = Array.isArray(zoneItems) ? zoneItems.length : 0;
     const label = SHAPE_PRESETS.find((item) => item.shapeType === shapeType)?.label ?? "Hình khối";
+    let insertX = 48 + (count % 4) * 28;
+    let insertY = 48 + (count % 4) * 28;
+    if (dropPoint) {
+      const iframe = [...document.querySelectorAll("iframe")].find((candidate) => {
+        try { return Boolean(candidate.contentDocument?.getElementById(canvasId)); } catch { return false; }
+      });
+      const canvasElement = iframe?.contentDocument?.getElementById(canvasId);
+      if (canvasElement) {
+        const rect = canvasElement.getBoundingClientRect();
+        const scale = rect.width / Math.max(1, canvasElement.offsetWidth);
+        insertX = (dropPoint.clientX - rect.left) / (scale || 1);
+        insertY = (dropPoint.clientY - rect.top) / (scale || 1);
+      }
+    }
 
     // Puck's insert action creates the component from registry defaultProps.
     // Replace it immediately with the requested shape configuration.
@@ -315,8 +358,8 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
             borderRadius: shapeType === "pill" ? 999 : 0,
           },
           frame: {
-            x: 48 + (count % 4) * 28,
-            y: 48 + (count % 4) * 28,
+            x: Math.round(insertX),
+            y: Math.round(insertY),
             w: 160,
             h: 120,
             rotate: 0,
@@ -328,7 +371,21 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
     focusInsertedBlock(blockId, destinationIndex, destinationZone);
   };
 
+  useEffect(() => {
+    const onDrop = (event: Event) => {
+      const detail = (event as CustomEvent<{ type?: string; clientX?: number; clientY?: number }>).detail;
+      if (detail?.type !== "ShapeBlock" || typeof detail.clientX !== "number" || typeof detail.clientY !== "number") return;
+      handleInsertShape("rectangle", { clientX: detail.clientX, clientY: detail.clientY });
+    };
+    window.addEventListener("canva-library-drop", onDrop);
+    return () => window.removeEventListener("canva-library-drop", onDrop);
+  });
+
   const handleQuickInsertComponent = (componentType: string) => {
+    if (componentType === "ShapeBlock") {
+      handleInsertShape("rectangle");
+      return;
+    }
     const { dispatch } = getPuck();
     const newId = makeRandomId(componentType);
     const destinationZone = "root:default-zone";
@@ -476,6 +533,13 @@ export const ComponentLibraryPanel = memo(function ComponentLibraryPanel() {
                   key={shape.shapeType}
                   type="button"
                   onClick={() => handleInsertShape(shape.shapeType)}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.effectAllowed = "copy";
+                    event.dataTransfer.setData("application/x-canvas-component", "ShapeBlock");
+                    setLibraryDragType("ShapeBlock");
+                  }}
+                  onDragEnd={() => setLibraryDragType(null)}
                   className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-1.5 py-2 text-center text-[10px] font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-700"
                   title={"Thêm " + shape.label}
                 >

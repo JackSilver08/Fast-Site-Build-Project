@@ -2681,6 +2681,8 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
     },
     render: ({ id, shapeType, label, visualStyle, frame, layer, puck }) => {
       const { isFreeformParent } = useFreeformParent();
+      const isFreeformShape = isFreeformParent ||
+        (typeof frame?.x === "number" && typeof frame?.y === "number");
       const isLine = shapeType === "line";
       const isTriangle = shapeType === "triangle";
       const shapeFill = visualStyle?.backgroundColor ?? "#e0e7ff";
@@ -2695,7 +2697,7 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
         visualStyle,
         frame,
         layer,
-        isFreeformChild: isFreeformParent,
+        isFreeformChild: isFreeformShape,
         isEditing: puck.isEditing,
         extra: {
           ...(shapeRadius && !resolveCornerRadiusCss(visualStyle)
@@ -2710,7 +2712,7 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
                 boxShadow: "none",
               }
             : {}),
-          minHeight: isFreeformParent ? undefined : isLine ? "24px" : "96px",
+          minHeight: isFreeformShape ? undefined : isLine ? "24px" : "96px",
         },
       });
 
@@ -2721,7 +2723,7 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
             data-layer-locked={layer?.locked ? "true" : undefined}
             style={rootStyle}
             className={`flex items-center justify-center px-4 py-2 ${
-              isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
+              isFreeformShape ? "" : "mx-auto my-2 max-w-4xl"
             }`}
           >
             <div
@@ -2739,7 +2741,7 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
             data-layer-locked={layer?.locked ? "true" : undefined}
             style={rootStyle}
             className={`relative flex items-center justify-center p-4 text-center text-sm font-semibold text-slate-800 ${
-              isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
+              isFreeformShape ? "" : "mx-auto my-2 max-w-4xl"
             }`}
           >
             <div
@@ -2761,7 +2763,7 @@ export const shapeBlockComponent = defineRegistryComponent<ShapeBlockProps>({
           data-layer-locked={layer?.locked ? "true" : undefined}
           style={rootStyle}
           className={`flex items-center justify-center bg-indigo-100 p-4 text-sm font-semibold text-slate-800 ${
-            isFreeformParent ? "" : "mx-auto my-2 max-w-4xl"
+            isFreeformShape ? "" : "mx-auto my-2 max-w-4xl"
           }`}
         >
           {label ? <span>{label}</span> : null}

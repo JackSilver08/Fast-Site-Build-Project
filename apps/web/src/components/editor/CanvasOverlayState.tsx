@@ -11,6 +11,8 @@ export interface CanvasOverlayContextValue {
   setCroppingId: (id: string | null) => void;
   selectedLayerIds: string[];
   setSelectedLayerIds: (ids: string[]) => void;
+  libraryDragType: string | null;
+  setLibraryDragType: (type: string | null) => void;
 }
 
 export const CanvasOverlayContext = createContext<CanvasOverlayContextValue>({
@@ -22,6 +24,8 @@ export const CanvasOverlayContext = createContext<CanvasOverlayContextValue>({
   setCroppingId: () => {},
   selectedLayerIds: [],
   setSelectedLayerIds: () => {},
+  libraryDragType: null,
+  setLibraryDragType: () => {},
 });
 
 export function useCanvasOverlay() {

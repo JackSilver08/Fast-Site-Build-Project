@@ -6,6 +6,7 @@ import type {
   NodeLayout,
 } from "./model.ts";
 import { assertCanvasDocument } from "./validation.ts";
+import type { Breakpoint, ResponsiveFrameOverrides } from "./responsive.ts";
 
 export class CanvasOperationError extends Error {
   constructor(message: string) {
@@ -33,8 +34,10 @@ export type CanvasOperation =
       frame: Partial<Pick<FreeformFrame, "x" | "y" | "width" | "height">>;
     }
   | { type: "node.rotate"; nodeId: NodeId; rotation: number }
+  | { type: "node.set-responsive"; nodeId: NodeId; breakpoint: Breakpoint; patch: ResponsiveFrameOverrides }
   | { type: "node.set-layout"; nodeId: NodeId; layout: NodeLayout }
   | { type: "node.delete"; nodeId: NodeId }
+  | { type: "node.arrange"; nodeId: NodeId; placement: "front" | "back" | "forward" | "backward" }
   | { type: "node.duplicate"; nodeId: NodeId; idMap: Record<NodeId, NodeId>; index?: number };
 
 function cloneDocument(document: CanvasDocument): CanvasDocument {
@@ -167,6 +170,26 @@ function applyOperation(
       node.layout.frame.rotation = operation.rotation;
       break;
     }
+    case "node.set-responsive": {
+      const node = getNode(next, operation.nodeId);
+      if (node.locked) throw new CanvasOperationError("Cannot change a locked node's responsive override");
+      if (node.layout.mode !== "freeform") throw new CanvasOperationError("Only freeform nodes support frame responsive overrides");
+      for (const value of Object.values(operation.patch)) {
+        if (value !== undefined && !Number.isFinite(value)) throw new CanvasOperationError("Responsive frame values must be finite");
+      }
+      if ((operation.patch.width !== undefined && operation.patch.width <= 0) ||
+        (operation.patch.height !== undefined && operation.patch.height <= 0)) {
+        throw new CanvasOperationError("Responsive frame dimensions must be positive");
+      }
+      node.responsive = {
+        ...(node.responsive ?? {}),
+        [operation.breakpoint]: {
+          ...(node.responsive?.[operation.breakpoint] ?? {}),
+          ...operation.patch,
+        },
+      };
+      break;
+    }
     case "node.set-layout": {
       const node = getNode(next, operation.nodeId);
       if (node.locked) throw new CanvasOperationError("Cannot change layout of a locked node");
@@ -187,6 +210,30 @@ function applyOperation(
       }
       siblings.splice(index, 1);
       for (const id of subtreeIds) delete next.nodes[id];
+      break;
+    }
+    case "node.arrange": {
+      const node = getNode(next, operation.nodeId);
+      if (node.locked) throw new CanvasOperationError("Cannot arrange a locked node");
+      if (node.parentId !== null && getNode(next, node.parentId).locked) {
+        throw new CanvasOperationError("Cannot arrange a node inside a locked parent");
+      }
+      const siblings = getChildren(next, node.parentId);
+      const currentIndex = siblings.indexOf(node.id);
+      if (currentIndex < 0) throw new CanvasOperationError(`Node ${node.id} is missing from its parent collection`);
+      let targetIndex = currentIndex;
+      if (operation.placement === "front") targetIndex = siblings.length - 1;
+      if (operation.placement === "back") targetIndex = 0;
+      if (operation.placement === "forward") targetIndex = Math.min(siblings.length - 1, currentIndex + 1);
+      if (operation.placement === "backward") targetIndex = Math.max(0, currentIndex - 1);
+      siblings.splice(currentIndex, 1);
+      siblings.splice(targetIndex, 0, node.id);
+      if (node.layout.mode === "freeform") {
+        siblings.forEach((id, index) => {
+          const sibling = getNode(next, id);
+          if (sibling.layout.mode === "freeform") sibling.layout.frame.zIndex = index;
+        });
+      }
       break;
     }
     case "node.duplicate": {

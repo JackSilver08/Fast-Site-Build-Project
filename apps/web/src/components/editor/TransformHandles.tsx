@@ -2,9 +2,11 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import { createUsePuck, registerOverlayPortal, useGetPuck } from "@puckeditor/core";
+import { moveFrame, resizeFrame as resizeCanvasFrame, snapFrame } from "@builder/canvas-engine";
 import type { ElementFrame, ElementLayerMeta } from "@builder/registry";
 import { BsIcon } from "./bs-icons";
 import { useCanvasOverlay } from "./CanvasOverlayState";
+import { commitPuckFrame, previewPuckFrame } from "@/lib/canvas-puck-adapter";
 
 const usePuckSelect = createUsePuck();
 
@@ -26,43 +28,8 @@ const HANDLES: Array<{
 ];
 
 const MIN_SIZE = 16;
-const SNAP_THRESHOLD = 6;
 const DRAG_CLICK_SUPPRESS_PX = 3;
-
-function computeSnapAxis(
-  pos: number,
-  size: number,
-  targets: number[],
-  threshold = SNAP_THRESHOLD
-): { snappedPos: number; guide: number | null } {
-  const candidates = [
-    { val: pos, offset: 0 },
-    { val: pos + size / 2, offset: size / 2 },
-    { val: pos + size, offset: size },
-  ];
-  let bestDist = threshold + 1;
-  let bestTarget: number | null = null;
-  let bestOffset = 0;
-
-  for (const c of candidates) {
-    for (const t of targets) {
-      const dist = Math.abs(c.val - t);
-      if (dist < bestDist) {
-        bestDist = dist;
-        bestTarget = t;
-        bestOffset = c.offset;
-      }
-    }
-  }
-
-  if (bestTarget !== null && bestDist <= threshold) {
-    return {
-      snappedPos: Math.round(bestTarget - bestOffset),
-      guide: Math.round(bestTarget),
-    };
-  }
-  return { snappedPos: Math.round(pos), guide: null };
-}
+const DIRECT_DRAG_TYPES = new Set(["ShapeBlock", "ImageBlock", "IconBlock", "Badge"]);
 
 export const TransformHandles = memo(function TransformHandles({
   componentId,
@@ -79,7 +46,7 @@ export const TransformHandles = memo(function TransformHandles({
       | undefined;
     return Boolean(layer?.locked);
   });
-  const isFreeformChild = usePuckSelect((s) => {
+  const parentIsFreeform = usePuckSelect((s) => {
     const parentType = s.getParentById(componentId)?.type;
     return parentType === "FreeformFrame" || parentType === "GroupBlock";
   });
@@ -87,8 +54,20 @@ export const TransformHandles = memo(function TransformHandles({
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const vGuideRef = useRef<HTMLDivElement | null>(null);
   const hGuideRef = useRef<HTMLDivElement | null>(null);
+  const activeCancelRef = useRef<(() => void) | null>(null);
   const [hudText, setHudText] = useState<string | null>(null);
   const [inlineEditing, setInlineEditing] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") activeCancelRef.current?.();
+    };
+    // Puck renders the canvas in an iframe, so Escape is delivered to the
+    // iframe document rather than the host window.
+    const doc = overlayRef.current?.ownerDocument ?? document;
+    doc.addEventListener("keydown", onKeyDown);
+    return () => doc.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   useEffect(() => {
     const el = overlayRef.current;
@@ -108,6 +87,41 @@ export const TransformHandles = memo(function TransformHandles({
     };
   }, [componentId]);
 
+  useEffect(() => {
+    const doc = overlayRef.current?.ownerDocument;
+    if (!doc || isLocked || inlineEditing || croppingId === componentId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!( ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key))) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const currentItem = getPuck().getItemById(componentId);
+      const currentProps = (currentItem?.props ?? {}) as Record<string, unknown>;
+      const current = currentProps.frame as ElementFrame | undefined;
+      const isFreeform = parentIsFreeform ||
+        (componentType === "ShapeBlock" && typeof current?.x === "number" && typeof current?.y === "number");
+      if (!currentItem || !isFreeform || typeof current?.x !== "number" || typeof current.y !== "number") return;
+      const distance = event.shiftKey ? 10 : 1;
+      const next = moveFrame(
+        {
+          x: current.x,
+          y: current.y,
+          width: typeof current.w === "number" ? current.w : 1,
+          height: typeof current.h === "number" ? current.h : 1,
+          rotation: typeof current.rotate === "number" ? current.rotate : 0,
+          zIndex: 0,
+        },
+        {
+          x: event.key === "ArrowLeft" ? -distance : event.key === "ArrowRight" ? distance : 0,
+          y: event.key === "ArrowUp" ? -distance : event.key === "ArrowDown" ? distance : 0,
+        },
+      );
+      event.preventDefault();
+      commitPuckFrame(getPuck(), componentId, { ...current, x: next.x, y: next.y });
+    };
+    doc.addEventListener("keydown", onKeyDown);
+    return () => doc.removeEventListener("keydown", onKeyDown);
+  }, [componentId, componentType, croppingId, getPuck, inlineEditing, isLocked, parentIsFreeform]);
+
   const snapMeta = getPuck();
   const item = snapMeta.getItemById(componentId);
   const selector = snapMeta.getSelectorForId(componentId);
@@ -115,7 +129,44 @@ export const TransformHandles = memo(function TransformHandles({
 
   const props = (item.props ?? {}) as Record<string, unknown>;
   const frame = (props.frame as ElementFrame | undefined) ?? {};
+  const isFreeformChild = parentIsFreeform ||
+    (componentType === "ShapeBlock" && typeof frame.x === "number" && typeof frame.y === "number");
   const layer = (props.layer as ElementLayerMeta | undefined) ?? {};
+
+  useEffect(() => {
+    const doc = overlayRef.current?.ownerDocument;
+    if (!doc || isLocked || !isFreeformChild || inlineEditing || croppingId === componentId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (!(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key))) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true']")) return;
+      const item = getPuck().getItemById(componentId);
+      const props = (item?.props ?? {}) as Record<string, unknown>;
+      const current = props.frame as ElementFrame | undefined;
+      if (!item || typeof current?.x !== "number" || typeof current.y !== "number") return;
+      const distance = event.shiftKey ? 10 : 1;
+      const delta = {
+        x: event.key === "ArrowLeft" ? -distance : event.key === "ArrowRight" ? distance : 0,
+        y: event.key === "ArrowUp" ? -distance : event.key === "ArrowDown" ? distance : 0,
+      };
+      const next = moveFrame(
+        {
+          x: current.x,
+          y: current.y,
+          width: typeof current.w === "number" ? current.w : 1,
+          height: typeof current.h === "number" ? current.h : 1,
+          rotation: typeof current.rotate === "number" ? current.rotate : 0,
+          zIndex: 0,
+        },
+        delta,
+      );
+      event.preventDefault();
+      commitFrame({ ...current, x: next.x, y: next.y });
+    };
+    doc.addEventListener("keydown", onKeyDown);
+    return () => doc.removeEventListener("keydown", onKeyDown);
+  }, [componentId, croppingId, getPuck, inlineEditing, isFreeformChild, isLocked]);
 
   if (croppingId === componentId) {
     return null;
@@ -123,26 +174,7 @@ export const TransformHandles = memo(function TransformHandles({
 
   const commitFrame = (nextFrame: ElementFrame) => {
     const api = getPuck();
-    const currItem = api.getItemById(componentId);
-    const currSel = api.getSelectorForId(componentId);
-    if (!currItem || !currSel) return;
-    const currProps = (currItem.props ?? {}) as Record<string, unknown>;
-    api.dispatch({
-      type: "replace",
-      destinationIndex: currSel.index,
-      destinationZone: currSel.zone,
-      data: {
-        ...currItem,
-        props: {
-          ...currProps,
-          id: componentId,
-          frame: nextFrame,
-        },
-      },
-      ui: {
-        itemSelector: { index: currSel.index, zone: currSel.zone },
-      },
-    });
+    commitPuckFrame(api, componentId, nextFrame);
   };
 
   const getTargetEl = (): HTMLElement | null => {
@@ -201,13 +233,14 @@ export const TransformHandles = memo(function TransformHandles({
     const startW = Math.max(MIN_SIZE, typeof frame.w === "number" ? frame.w : targetEl.offsetWidth);
     const startH = Math.max(MIN_SIZE, typeof frame.h === "number" ? frame.h : targetEl.offsetHeight);
     const rotate = typeof frame.rotate === "number" ? frame.rotate : 0;
-    const rad = (rotate * Math.PI) / 180;
-    const cos = Math.cos(rad);
-    const sin = Math.sin(rad);
-    const aspect = startW / Math.max(1, startH);
-    const isCorner = dir === "nw" || dir === "ne" || dir === "sw" || dir === "se";
-    const startCx = startX + startW / 2;
-    const startCy = startY + startH / 2;
+    const engineStartFrame = {
+      x: startX,
+      y: startY,
+      width: startW,
+      height: startH,
+      rotation: rotate,
+      zIndex: 0,
+    };
 
     let rafId = 0;
     let latestNext: ElementFrame = { ...frame, w: startW, h: startH };
@@ -224,66 +257,37 @@ export const TransformHandles = memo(function TransformHandles({
       if (typeof f.h === "number") {
         targetEl.style.height = `${f.h}px`;
       }
+      previewPuckFrame(getPuck(), componentId, f);
       setHudText(`${Math.round(f.w ?? startW)} × ${Math.round(f.h ?? startH)}`);
     };
 
     const onMove = (moveEv: PointerEvent) => {
       const dx = (moveEv.clientX - startClientX) / scale;
       const dy = (moveEv.clientY - startClientY) / scale;
-      const ldx = dx * cos + dy * sin;
-      const ldy = -dx * sin + dy * cos;
+      const next = resizeCanvasFrame(
+        engineStartFrame,
+        dir,
+        { x: dx, y: dy },
+        {
+          minWidth: MIN_SIZE,
+          minHeight: MIN_SIZE,
+          lockRatio: Boolean(moveEv.shiftKey || frame.lockRatio),
+        },
+      );
 
-      let nextW = startW;
-      let nextH = startH;
-
-      if (dir.includes("e")) nextW = Math.max(MIN_SIZE, Math.round(startW + ldx));
-      if (dir.includes("w")) nextW = Math.max(MIN_SIZE, Math.round(startW - ldx));
-      if (dir.includes("s")) nextH = Math.max(MIN_SIZE, Math.round(startH + ldy));
-      if (dir.includes("n")) nextH = Math.max(MIN_SIZE, Math.round(startH - ldy));
-
-      if (isCorner && (moveEv.shiftKey || frame.lockRatio)) {
-        const dw = Math.abs(nextW - startW);
-        const dh = Math.abs(nextH - startH) * aspect;
-        if (dw >= dh) {
-          nextH = Math.max(MIN_SIZE, Math.round(nextW / aspect));
-        } else {
-          nextW = Math.max(MIN_SIZE, Math.round(nextH * aspect));
-        }
-      }
-
-      const dW = nextW - startW;
-      const dH = nextH - startH;
-
-      if (isFreeformChild) {
-        const localShiftX = dir.includes("e") ? dW / 2 : dir.includes("w") ? -dW / 2 : 0;
-        const localShiftY = dir.includes("s") ? dH / 2 : dir.includes("n") ? -dH / 2 : 0;
-        const worldShiftX = localShiftX * cos - localShiftY * sin;
-        const worldShiftY = localShiftX * sin + localShiftY * cos;
-        const nextX = Math.round(startCx + worldShiftX - nextW / 2);
-        const nextY = Math.round(startCy + worldShiftY - nextH / 2);
-
-        latestNext = {
-          ...frame,
-          x: nextX,
-          y: nextY,
-          w: dir === "n" || dir === "s" ? startW : nextW,
-          h: dir === "e" || dir === "w" ? startH : nextH,
-          rotate,
-        };
-      } else {
-        latestNext = {
-          ...frame,
-          ...(dir !== "n" && dir !== "s" ? { w: nextW } : {}),
-          ...(dir !== "e" && dir !== "w" ? { h: nextH } : {}),
-          rotate,
-        };
-      }
+      latestNext = {
+        ...frame,
+        ...(isFreeformChild ? { x: Math.round(next.x), y: Math.round(next.y) } : {}),
+        w: Math.round(next.width),
+        h: Math.round(next.height),
+        rotate,
+      };
 
       if (rafId) cancelAnimationFrame(rafId);
       rafId = requestAnimationFrame(() => applyDom(latestNext));
     };
 
-    const onUp = (upEv: PointerEvent) => {
+    const finishResize = (upEv: PointerEvent, cancelled = false) => {
       if (rafId) cancelAnimationFrame(rafId);
       try {
         handleEl.releasePointerCapture(upEv.pointerId);
@@ -292,14 +296,27 @@ export const TransformHandles = memo(function TransformHandles({
       }
       handleEl.removeEventListener("pointermove", onMove);
       handleEl.removeEventListener("pointerup", onUp);
-      handleEl.removeEventListener("pointercancel", onUp);
+      handleEl.removeEventListener("pointercancel", onCancel);
+      activeCancelRef.current = null;
       setHudText(null);
+      if (cancelled) {
+        applyDom({ ...frame, x: startX, y: startY, w: startW, h: startH, rotate });
+        return;
+      }
+      const changed = (isFreeformChild && ((latestNext.x ?? startX) !== startX || (latestNext.y ?? startY) !== startY)) ||
+        (latestNext.w ?? startW) !== startW || (latestNext.h ?? startH) !== startH ||
+        (latestNext.rotate ?? rotate) !== rotate;
+      if (!changed) return;
       commitFrame(latestNext);
     };
 
+    const onUp = (upEv: PointerEvent) => finishResize(upEv);
+    const onCancel = (cancelEv: PointerEvent) => finishResize(cancelEv, true);
+    activeCancelRef.current = () => finishResize(new PointerEvent("pointercancel", { pointerId: ev.pointerId }), true);
+
     handleEl.addEventListener("pointermove", onMove);
     handleEl.addEventListener("pointerup", onUp);
-    handleEl.addEventListener("pointercancel", onUp);
+    handleEl.addEventListener("pointercancel", onCancel);
   };
 
   const handleBodyMovePointerDown = (ev: React.PointerEvent) => {
@@ -358,16 +375,36 @@ export const TransformHandles = memo(function TransformHandles({
       if (!didDrag && Math.hypot(dxPx, dyPx) < DRAG_CLICK_SUPPRESS_PX) return;
       didDrag = true;
 
-      let nx = Math.round(startX + dxPx / scale);
-      let ny = Math.round(startY + dyPx / scale);
+      const moved = moveFrame(
+        {
+          x: startX,
+          y: startY,
+          width: w,
+          height: h,
+          rotation: typeof frame.rotate === "number" ? frame.rotate : 0,
+          zIndex: 0,
+        },
+        { x: dxPx / scale, y: dyPx / scale },
+      );
+      let nx = Math.round(moved.x);
+      let ny = Math.round(moved.y);
 
       if (snapTargets && !moveEv.altKey) {
-        const sx = computeSnapAxis(nx, w, snapTargets.x);
-        const sy = computeSnapAxis(ny, h, snapTargets.y);
-        nx = sx.snappedPos;
-        ny = sy.snappedPos;
-        activeVGuide = sx.guide;
-        activeHGuide = sy.guide;
+        const snapped = snapFrame(
+          {
+            x: nx,
+            y: ny,
+            width: w,
+            height: h,
+            rotation: typeof frame.rotate === "number" ? frame.rotate : 0,
+            zIndex: 0,
+          },
+          { x: snapTargets.x, y: snapTargets.y },
+        );
+        nx = Math.round(snapped.frame.x);
+        ny = Math.round(snapped.frame.y);
+        activeVGuide = snapped.guides.find((guide) => guide.axis === "x")?.value ?? null;
+        activeHGuide = snapped.guides.find((guide) => guide.axis === "y")?.value ?? null;
       } else {
         activeVGuide = null;
         activeHGuide = null;
@@ -380,12 +417,13 @@ export const TransformHandles = memo(function TransformHandles({
       rafId = requestAnimationFrame(() => {
         targetEl.style.left = `${latestX}px`;
         targetEl.style.top = `${latestY}px`;
+        previewPuckFrame(getPuck(), componentId, { ...frame, x: latestX, y: latestY, w, h });
         updateGuides(activeVGuide, activeHGuide, latestX, latestY);
         setHudText(`X: ${latestX}  Y: ${latestY}`);
       });
     };
 
-    const onUp = (upEv: PointerEvent) => {
+    const finishMove = (upEv: PointerEvent, cancelled = false) => {
       if (rafId) cancelAnimationFrame(rafId);
       try {
         surfaceEl.releasePointerCapture(upEv.pointerId);
@@ -394,10 +432,18 @@ export const TransformHandles = memo(function TransformHandles({
       }
       surfaceEl.removeEventListener("pointermove", onMove);
       surfaceEl.removeEventListener("pointerup", onUp);
-      surfaceEl.removeEventListener("pointercancel", onUp);
+      surfaceEl.removeEventListener("pointercancel", onCancel);
+      activeCancelRef.current = null;
       if (vGuideRef.current) vGuideRef.current.style.display = "none";
       if (hGuideRef.current) hGuideRef.current.style.display = "none";
       setHudText(null);
+
+      if (cancelled) {
+        targetEl.style.left = `${startX}px`;
+        targetEl.style.top = `${startY}px`;
+        previewPuckFrame(getPuck(), componentId, { ...frame, x: startX, y: startY, w, h });
+        return;
+      }
 
       if (didDrag) {
         const suppressClick = (clickEv: MouseEvent) => {
@@ -424,9 +470,13 @@ export const TransformHandles = memo(function TransformHandles({
       }
     };
 
+    const onUp = (upEv: PointerEvent) => finishMove(upEv);
+    const onCancel = (cancelEv: PointerEvent) => finishMove(cancelEv, true);
+    activeCancelRef.current = () => finishMove(new PointerEvent("pointercancel", { pointerId: ev.pointerId }), true);
+
     surfaceEl.addEventListener("pointermove", onMove);
     surfaceEl.addEventListener("pointerup", onUp);
-    surfaceEl.addEventListener("pointercancel", onUp);
+    surfaceEl.addEventListener("pointercancel", onCancel);
   };
 
   const handleRotatePointerDown = (ev: React.PointerEvent) => {
@@ -462,11 +512,12 @@ export const TransformHandles = memo(function TransformHandles({
       rafId = requestAnimationFrame(() => {
         targetEl.style.transform = deg === 0 ? "" : `rotate(${deg}deg)`;
         targetEl.style.transformOrigin = "center center";
+        previewPuckFrame(getPuck(), componentId, { ...frame, rotate: deg });
         setHudText(`${deg}°`);
       });
     };
 
-    const onUp = (upEv: PointerEvent) => {
+    const finishRotate = (upEv: PointerEvent, cancelled = false) => {
       if (rafId) cancelAnimationFrame(rafId);
       try {
         btnEl.releasePointerCapture(upEv.pointerId);
@@ -475,17 +526,28 @@ export const TransformHandles = memo(function TransformHandles({
       }
       btnEl.removeEventListener("pointermove", onMove);
       btnEl.removeEventListener("pointerup", onUp);
-      btnEl.removeEventListener("pointercancel", onUp);
+      btnEl.removeEventListener("pointercancel", onCancel);
+      activeCancelRef.current = null;
       setHudText(null);
+      if (cancelled) {
+        targetEl.style.transform = frame.rotate ? `rotate(${frame.rotate}deg)` : "";
+        previewPuckFrame(getPuck(), componentId, frame);
+        return;
+      }
+      if (latestDeg === (typeof frame.rotate === "number" ? frame.rotate : 0)) return;
       commitFrame({
         ...frame,
         rotate: latestDeg,
       });
     };
 
+    const onUp = (upEv: PointerEvent) => finishRotate(upEv);
+    const onCancel = (cancelEv: PointerEvent) => finishRotate(cancelEv, true);
+    activeCancelRef.current = () => finishRotate(new PointerEvent("pointercancel", { pointerId: ev.pointerId }), true);
+
     btnEl.addEventListener("pointermove", onMove);
     btnEl.addEventListener("pointerup", onUp);
-    btnEl.addEventListener("pointercancel", onUp);
+    btnEl.addEventListener("pointercancel", onCancel);
   };
 
   const handleSurfaceDoubleClick = (ev: React.MouseEvent) => {
@@ -593,7 +655,7 @@ export const TransformHandles = memo(function TransformHandles({
       />
 
       {/* Freeform drag surface. Structured layout elements retain normal browser flow behavior. */}
-      {isFreeformChild && !inlineEditing && (
+      {isFreeformChild && !inlineEditing && DIRECT_DRAG_TYPES.has(componentType) && (
         <div
           onPointerDown={handleBodyMovePointerDown}
           onDoubleClick={handleSurfaceDoubleClick}

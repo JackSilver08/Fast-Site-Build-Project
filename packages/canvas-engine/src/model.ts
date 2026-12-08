@@ -1,3 +1,5 @@
+import type { ResponsiveOverrides } from "./responsive.ts";
+
 export const CANVAS_SCHEMA_VERSION = 2 as const;
 
 export type NodeId = string;
@@ -42,8 +44,10 @@ export interface CanvasNode {
   name?: string;
   props: Record<string, unknown>;
   parentId: NodeId | null;
+  slotName?: string;
   childIds: NodeId[];
   layout: NodeLayout;
+  responsive?: ResponsiveOverrides;
   containerLayout?: FlowContainerLayout;
   visible: boolean;
   locked: boolean;
@@ -103,6 +107,7 @@ export function createFlowNode(input: {
   name?: string;
   props?: Record<string, unknown>;
   parentId?: NodeId | null;
+  slotName?: string;
   containerLayout?: FlowContainerLayout;
 }): CanvasNode {
   return {
@@ -111,6 +116,7 @@ export function createFlowNode(input: {
     ...(input.name ? { name: input.name } : {}),
     props: input.props ? structuredClone(input.props) : {},
     parentId: input.parentId ?? null,
+    ...(input.slotName ? { slotName: input.slotName } : {}),
     childIds: [],
     layout: {
       mode: "flow",
@@ -133,7 +139,9 @@ export function createFreeformNode(input: {
   name?: string;
   props?: Record<string, unknown>;
   parentId?: NodeId | null;
+  slotName?: string;
   frame: FreeformFrame;
+  responsive?: ResponsiveOverrides;
 }): CanvasNode {
   return {
     id: input.id,
@@ -141,11 +149,13 @@ export function createFreeformNode(input: {
     ...(input.name ? { name: input.name } : {}),
     props: input.props ? structuredClone(input.props) : {},
     parentId: input.parentId ?? null,
+    ...(input.slotName ? { slotName: input.slotName } : {}),
     childIds: [],
     layout: {
       mode: "freeform",
       frame: structuredClone(input.frame),
     },
+    ...(input.responsive ? { responsive: structuredClone(input.responsive) } : {}),
     visible: true,
     locked: false,
   };

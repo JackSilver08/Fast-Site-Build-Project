@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Puck, type Data } from "@puckeditor/core";
+import { Puck, type Data, type PuckAction } from "@puckeditor/core";
 import "@puckeditor/core/dist/index.css";
 import {
   DEFAULT_THEME_TOKENS,
@@ -17,6 +17,7 @@ import {
 } from "@builder/registry/puck";
 import { FloatingComponentOverlay } from "@/components/editor/FloatingToolbar";
 import { GroupedInspector } from "@/components/editor/GroupedInspector";
+import { CanvasMarqueeSelection } from "@/components/editor/CanvasMarqueeSelection";
 import { createCanvaPlugins } from "@/components/editor/CanvaLeftRail";
 import { BsIcon } from "@/components/editor/bs-icons";
 import {
@@ -47,6 +48,10 @@ const PUCK_IFRAME_CONFIG = {
   syncHostStyles: true,
 } as const;
 
+// Rollout switch: keep the legacy Puck overlay available for an immediate,
+// configuration-only rollback while Canvas Engine V2 is being adopted.
+const CANVAS_ENGINE_V2_ENABLED = process.env.NEXT_PUBLIC_CANVAS_ENGINE_V2 !== "false";
+
 const GOOGLE_FONTS_HREF = `https://fonts.googleapis.com/css2?${GOOGLE_FONT_OPTIONS.map(
   (f) => `family=${encodeURIComponent(f.value).replace(/%20/g, "+")}:wght@400;500;600;700;800`
 ).join("&")}&display=swap`;
@@ -61,7 +66,7 @@ function IframeThemeSync({
   children: ReactNode;
 }) {
   const theme = useContext(WorkspaceThemeContext);
-  const { showGrid } = useCanvasOverlay();
+  const { showGrid, libraryDragType, setLibraryDragType } = useCanvasOverlay();
 
   useEffect(() => {
     const doc = iframeDoc;
@@ -112,12 +117,42 @@ function IframeThemeSync({
         overflow-x: hidden !important;
       }
       #frame-root {
+        position: relative;
         padding-bottom: 64px;
       }
       .canva-freeform-slot { position: relative; isolation: isolate; }
       ${gridRules}
     `;
   }, [iframeDoc, theme, showGrid]);
+
+  useEffect(() => {
+    const doc = iframeDoc;
+    const root = doc?.getElementById("frame-root");
+    if (!doc || !root) return;
+    const onDragOver = (event: DragEvent) => {
+      if (!libraryDragType) return;
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!libraryDragType) return;
+      event.preventDefault();
+      doc.defaultView?.parent?.dispatchEvent(new CustomEvent("canva-library-drop", {
+        detail: {
+          type: libraryDragType,
+          clientX: event.clientX,
+          clientY: event.clientY,
+        },
+      }));
+      setLibraryDragType(null);
+    };
+    root.addEventListener("dragover", onDragOver);
+    root.addEventListener("drop", onDrop);
+    return () => {
+      root.removeEventListener("dragover", onDragOver);
+      root.removeEventListener("drop", onDrop);
+    };
+  }, [iframeDoc, libraryDragType, setLibraryDragType]);
 
   return <>{children}</>;
 }
@@ -241,14 +276,21 @@ export function BuilderWorkspace({
         isSelected: boolean;
         componentId: string;
         componentType: string;
-      }) => <FloatingComponentOverlay {...overlayProps} />,
+      }) => CANVAS_ENGINE_V2_ENABLED
+        ? <FloatingComponentOverlay {...overlayProps} />
+        : <>{overlayProps.children}</>,
       iframe: ({
         children,
         document: iframeDoc,
       }: {
         children: ReactNode;
         document?: Document;
-      }) => <IframeThemeSync document={iframeDoc}>{children}</IframeThemeSync>,
+      }) => (
+        <IframeThemeSync document={iframeDoc}>
+          {children}
+          {CANVAS_ENGINE_V2_ENABLED && <CanvasMarqueeSelection />}
+        </IframeThemeSync>
+      ),
     }),
     []
   );
@@ -296,6 +338,7 @@ export function BuilderWorkspace({
   const [showGrid, setShowGrid] = useState(false);
   const [croppingId, setCroppingId] = useState<string | null>(null);
   const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
+  const [libraryDragType, setLibraryDragType] = useState<string | null>(null);
 
   const canvasOverlayValue = useMemo(
     () => ({
@@ -307,8 +350,10 @@ export function BuilderWorkspace({
       setCroppingId,
       selectedLayerIds,
       setSelectedLayerIds,
+      libraryDragType,
+      setLibraryDragType,
     }),
-    [snapEnabled, showGrid, croppingId, selectedLayerIds]
+    [snapEnabled, showGrid, croppingId, selectedLayerIds, libraryDragType]
   );
 
   const titleInputRef = useRef<HTMLInputElement | null>(null);
@@ -318,6 +363,7 @@ export function BuilderWorkspace({
   const latestDataRef = useRef<Data>(activePage.dataJson);
   const lastSavedJsonRef = useRef<string>(JSON.stringify(activePage.dataJson));
   const isDirtyRef = useRef(false);
+  const transientPuckActionRef = useRef(false);
   const isSavingRef = useRef(false);
   const queuedSaveRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -461,6 +507,9 @@ export function BuilderWorkspace({
   const handleEditorChange = useCallback(
     (nextData: Data) => {
       latestDataRef.current = nextData;
+      const isTransient = transientPuckActionRef.current;
+      transientPuckActionRef.current = false;
+      if (isTransient) return;
       isDirtyRef.current = true;
 
       if (debounceTimerRef.current) {
@@ -485,6 +534,10 @@ export function BuilderWorkspace({
     },
     [persistDocument, syncFlowContextNow]
   );
+
+  const handlePuckAction = useCallback((action: PuckAction) => {
+    transientPuckActionRef.current = action.recordHistory === false;
+  }, []);
 
   useEffect(() => {
     const flushOnBackground = () => {
@@ -1078,6 +1131,7 @@ export function BuilderWorkspace({
                   plugins={canvaPlugins}
                   iframe={PUCK_IFRAME_CONFIG}
                   onChange={handleEditorChange}
+                  onAction={handlePuckAction}
                   overrides={puckOverrides}
                 />
               </CanvasOverlayContext.Provider>

@@ -8,6 +8,7 @@ import {
   type HistoryState,
 } from "./history.ts";
 import { assertCanvasDocument } from "./validation.ts";
+import { applyAiOperations, type AiOperationPolicy } from "./ai-operations.ts";
 
 export interface EditorSnapshot {
   document: CanvasDocument;
@@ -108,6 +109,13 @@ export class EditorStore {
     this.emit();
   }
 
+  previewBatch(operations: CanvasOperation[]): void {
+    let next = this.history.present;
+    for (const operation of operations) next = applyCanvasOperation(next, operation);
+    this.previewDocument = next;
+    this.emit();
+  }
+
   cancelPreview(): void {
     if (!this.previewDocument) return;
     this.previewDocument = null;
@@ -117,6 +125,36 @@ export class EditorStore {
   commitPreview(operation: CanvasOperation): void {
     this.previewDocument = null;
     const next = applyCanvasOperation(this.history.present, operation);
+    this.history = pushHistory(this.history, next);
+    this.reconcileSelection(next);
+    this.emit();
+  }
+
+  commitPreviewBatch(operations: CanvasOperation[]): void {
+    if (operations.length === 0) {
+      this.cancelPreview();
+      return;
+    }
+    this.previewDocument = null;
+    let next = this.history.present;
+    for (const operation of operations) next = applyCanvasOperation(next, operation);
+    this.history = pushHistory(this.history, next);
+    this.reconcileSelection(next);
+    this.emit();
+  }
+
+  /** AI uses the same transient/committed lifecycle, with an explicit scope policy. */
+  previewAiOperations(operations: readonly CanvasOperation[], policy: AiOperationPolicy = {}): void {
+    this.previewDocument = applyAiOperations(this.history.present, operations, policy);
+    this.emit();
+  }
+
+  commitAiOperations(operations: readonly CanvasOperation[], policy: AiOperationPolicy = {}): void {
+    // A preview already contains the complete candidate document. Committing
+    // must promote that snapshot once; replaying operations would duplicate
+    // inserts and make non-idempotent AI tasks fail on approval.
+    const next = this.previewDocument ?? applyAiOperations(this.history.present, operations, policy);
+    this.previewDocument = null;
     this.history = pushHistory(this.history, next);
     this.reconcileSelection(next);
     this.emit();

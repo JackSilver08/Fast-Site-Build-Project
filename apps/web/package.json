@@ -15,6 +15,7 @@
     "@ai-sdk/react": "^4.0.0",
     "@assistant-ui/ai-sdk": "^0.0.11",
     "@assistant-ui/react": "^0.15.38",
+    "@builder/canvas-engine": "workspace:*",
     "@aws-sdk/client-s3": "^3.1182.0",
     "@aws-sdk/s3-request-presigner": "^3.1182.0",
     "@builder/ai-core": "workspace:*",

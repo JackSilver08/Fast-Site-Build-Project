@@ -28,7 +28,7 @@ function resolveTailwindPackageDir(): string | null {
   for (const dir of candidates) {
     const indexCss = path.join(dir, "index.css");
     if (fs.existsSync(indexCss)) {
-      return fs.realpathSync(dir);
+      return fs.realpathSync(/* turbopackIgnore: true */ dir);
     }
   }
   try {

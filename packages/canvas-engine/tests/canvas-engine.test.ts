@@ -139,6 +139,41 @@ test("duplicates complete subtrees with fresh ids and deletes descendants", () =
   assert.equal(deleted.nodes["heading-copy"], undefined);
 });
 
+test("arranges freeform siblings while preserving the document tree", () => {
+  const before = fixture();
+  const moved = applyCanvasOperation(before, {
+    type: "node.arrange",
+    nodeId: "section",
+    placement: "back",
+  });
+  assert.deepEqual(moved.rootIds, ["section", "badge"]);
+  const broughtForward = applyCanvasOperation(moved, {
+    type: "node.arrange",
+    nodeId: "section",
+    placement: "front",
+  });
+  assert.deepEqual(broughtForward.rootIds, ["badge", "section"]);
+});
+
+test("responsive overrides are immutable, undoable and locked-safe", () => {
+  const before = fixture();
+  const changed = applyCanvasOperation(before, {
+    type: "node.set-responsive",
+    nodeId: "badge",
+    breakpoint: "mobile",
+    patch: { width: 80, height: 40 },
+  });
+  assert.equal(changed.nodes.badge?.responsive?.mobile?.width, 80);
+  assert.equal(before.nodes.badge?.responsive, undefined);
+  const locked = applyCanvasOperation(before, { type: "node.update", nodeId: "badge", patch: { locked: true } });
+  assert.throws(() => applyCanvasOperation(locked, {
+    type: "node.set-responsive",
+    nodeId: "badge",
+    breakpoint: "mobile",
+    patch: { width: 80 },
+  }), CanvasOperationError);
+});
+
 test("detects malformed tree ownership and rejects invalid geometry", () => {
   const invalid = fixture();
   invalid.nodes.badge!.parentId = "missing";

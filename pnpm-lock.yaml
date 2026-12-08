@@ -44,6 +44,9 @@ importers:
       '@builder/ai-core':
         specifier: workspace:*
         version: link:../../packages/ai-core
+      '@builder/canvas-engine':
+        specifier: workspace:*
+        version: link:../../packages/canvas-engine
       '@builder/db':
         specifier: workspace:*
         version: link:../../packages/db

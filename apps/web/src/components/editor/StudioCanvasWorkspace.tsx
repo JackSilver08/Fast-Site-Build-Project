@@ -2,6 +2,7 @@
 
 import {
   createFreeformNode,
+  createFlowNode,
   EditorStore,
   InteractionController,
   canvasDocumentToLegacyPuck,
@@ -13,6 +14,7 @@ import {
 import { PuckRender, puckConfig, FreeformParentProvider } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
 import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
+import { BsIcon, type BsIconName } from "./bs-icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import "./studio-canvas.css";
 
@@ -79,6 +81,18 @@ function handleStyle(handle: ResizeHandle, bounds: Bounds): React.CSSProperties 
   const top = handle.includes("n") ? bounds.top - half : handle.includes("s") ? bounds.top + bounds.height - half : bounds.top + bounds.height / 2 - half;
   return { ...base, left, top, cursor };
 }
+
+const SHAPE_ACTIONS: Array<{
+  shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line";
+  label: string;
+  icon: BsIconName;
+}> = [
+  { shapeType: "rectangle", label: "Chữ nhật", icon: "square" },
+  { shapeType: "circle", label: "Hình tròn", icon: "circle" },
+  { shapeType: "pill", label: "Bo tròn", icon: "circle-square" },
+  { shapeType: "triangle", label: "Tam giác", icon: "triangle" },
+  { shapeType: "line", label: "Đường thẳng", icon: "dash-lg" },
+];
 
 export function StudioCanvasWorkspace({
   pageId,
@@ -299,6 +313,35 @@ export function StudioCanvasWorkspace({
     store.select(id);
   };
 
+  const handleInsertLayout = (type: "HeaderNavbar" | "Footer") => {
+    const id = `${type.toLowerCase()}-${crypto.randomUUID()}`;
+    const node = type === "HeaderNavbar"
+      ? createFlowNode({
+          id,
+          type,
+          name: "Header",
+          props: {
+            brandText: "MyBrand",
+            layout: "left-right",
+            sticky: false,
+            themeTone: "light",
+            navItems: [],
+          },
+        })
+      : createFlowNode({
+          id,
+          type,
+          name: "Footer",
+          props: {
+            brandName: "MyBrand",
+            copyright: "© 2026 MyBrand. All rights reserved.",
+            links: [],
+          },
+        });
+    store.apply({ type: "node.insert", node, index: type === "HeaderNavbar" ? 0 : undefined });
+    store.select(id);
+  };
+
   const commitRename = (id: NodeId) => {
     const name = renameValue.trim();
     setRenamingId(null);
@@ -355,12 +398,35 @@ export function StudioCanvasWorkspace({
       <aside className="studio-v2-layers">
         <div className="studio-v2-panel-header">
           <span>Thành phần</span>
+          <BsIcon name="layers" className="h-4 w-4 text-slate-500" />
+        </div>
+        <div className="studio-v2-insert-library">
+          <div className="studio-v2-library-heading"><span>Hình dạng</span><span>5</span></div>
           <div className="studio-v2-shape-actions">
-            {([
-              ["rectangle", "▭"], ["circle", "●"], ["pill", "▰"], ["triangle", "▲"], ["line", "╱"],
-            ] as const).map(([shape, icon]) => (
-              <button key={shape} type="button" title={shape} onClick={() => handleInsertShape(shape)}>{icon}</button>
+            {SHAPE_ACTIONS.map((shape) => (
+              <button
+                key={shape.shapeType}
+                type="button"
+                title={`Thêm ${shape.label}`}
+                aria-label={`Thêm ${shape.label}`}
+                onClick={() => handleInsertShape(shape.shapeType)}
+              >
+                <BsIcon name={shape.icon} className="h-4 w-4" />
+              </button>
             ))}
+          </div>
+          <div className="studio-v2-library-heading"><span>Bố cục website</span><span>2</span></div>
+          <div className="studio-v2-layout-actions">
+            <button type="button" onClick={() => handleInsertLayout("HeaderNavbar")}>
+              <BsIcon name="window" className="h-4 w-4" />
+              <span><strong>Header</strong><small>Thanh điều hướng</small></span>
+              <BsIcon name="plus" className="ml-auto h-3.5 w-3.5" />
+            </button>
+            <button type="button" onClick={() => handleInsertLayout("Footer")}>
+              <BsIcon name="layout-text-window" className="h-4 w-4" />
+              <span><strong>Footer</strong><small>Chân trang website</small></span>
+              <BsIcon name="plus" className="ml-auto h-3.5 w-3.5" />
+            </button>
           </div>
         </div>
         <div className="studio-v2-layer-list">

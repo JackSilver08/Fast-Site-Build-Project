@@ -13,7 +13,7 @@ import { PuckRender, puckConfig } from "@builder/registry/puck";
 import { FreeformParentProvider } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
 import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import "./studio-canvas.css";
 
 interface Bounds {
@@ -37,7 +37,7 @@ function useEditorSnapshot(store: EditorStore): Snapshot {
   return snapshot;
 }
 
-function renderWithCanvasContext(data: Data): React.ReactNode {
+function renderWithCanvasContext(data: Data): ReactNode {
   return (
     <FreeformParentProvider value={{ isFreeformParent: false, frameId: null }}>
       <PuckRender config={puckConfig} data={data} />

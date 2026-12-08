@@ -118,6 +118,7 @@ const SHAPE_ACTIONS: Array<{
 function DesignModal({
   node,
   projectId,
+  embedded = false,
   onClose,
   onUpdateProps,
   onUpdateStyle,
@@ -127,6 +128,7 @@ function DesignModal({
 }: {
   node: CanvasDocument["nodes"][string];
   projectId: string;
+  embedded?: boolean;
   onClose: () => void;
   onUpdateProps: (nodeId: NodeId, patch: DesignProps) => void;
   onUpdateStyle: (nodeId: NodeId, key: "backgroundColor" | "textColor", value: string) => void;
@@ -192,13 +194,13 @@ function DesignModal({
   );
 
   return (
-    <div className="studio-v2-design-modal" data-studio-control>
+    <div className={embedded ? "studio-v2-design-inspector" : "studio-v2-design-modal"} data-studio-control>
       <div className="studio-v2-design-modal-header">
         <div>
-          <strong>{isHeader ? "Thiết kế Header" : "Thiết kế Footer"}</strong>
+          <strong className="studio-v2-design-title"><BsIcon name="palette" className="h-3.5 w-3.5" /> {isHeader ? "Thiết kế Header" : "Thiết kế Footer"}</strong>
           <small>Chỉnh nhanh giao diện giống Canva</small>
         </div>
-        <button type="button" aria-label="Đóng bảng thiết kế" onClick={onClose}><BsIcon name="x-lg" className="h-4 w-4" /></button>
+        {!embedded && <button type="button" aria-label="Đóng bảng thiết kế" onClick={onClose}><BsIcon name="x-lg" className="h-4 w-4" /></button>}
       </div>
       <div className="studio-v2-design-modal-body">
         <div className="studio-v2-design-fields">
@@ -318,7 +320,6 @@ export function StudioCanvasWorkspace({
   const transientFrameRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");
-  const [designModalId, setDesignModalId] = useState<NodeId | null>(null);
 
   const measureSelection = useCallback(() => {
     const artboard = artboardRef.current;
@@ -426,7 +427,6 @@ export function StudioCanvasWorkspace({
   const isFreeformSelection = selectedNode?.layout.mode === "freeform";
   const footerNodeId = snapshot.document.rootIds.find((id) => snapshot.document.nodes[id]?.type === "Footer");
   const footerBounds = footerNodeId ? bounds[footerNodeId] : undefined;
-  const designNode = designModalId ? snapshot.document.nodes[designModalId] : undefined;
   const isDesignNode = (node?: CanvasDocument["nodes"][string]) =>
     node?.type === "HeaderNavbar" || node?.type === "Footer";
 
@@ -526,10 +526,8 @@ export function StudioCanvasWorkspace({
     if (!node?.visible) return;
     if (isDesignNode(node)) {
       store.select(id, { additive });
-      setDesignModalId(id);
       return;
     }
-    setDesignModalId(null);
     if (node.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
       controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, { additive });
@@ -666,7 +664,6 @@ export function StudioCanvasWorkspace({
         store.redo();
       } else if (event.key === "Escape") {
         controller.cancel();
-        setDesignModalId(null);
         store.clearSelection();
       } else if ((event.key === "Delete" || event.key === "Backspace") && snapshot.selectedIds.length) {
         event.preventDefault();
@@ -746,7 +743,6 @@ export function StudioCanvasWorkspace({
                 style={{ paddingLeft: 12 + depth * 14 }}
                 onClick={() => {
                   store.select(id);
-                  setDesignModalId(isDesignNode(node) ? id : null);
                 }}
               >
                 {renamingId === id ? (
@@ -786,18 +782,6 @@ export function StudioCanvasWorkspace({
       </aside>
 
       <div className="studio-v2-stage">
-        {designNode && isDesignNode(designNode) && (
-          <DesignModal
-            node={designNode}
-            projectId={projectId}
-            onClose={() => setDesignModalId(null)}
-            onUpdateProps={updateDesignProps}
-            onUpdateStyle={updateDesignStyle}
-            onUpdateItem={updateDesignItem}
-            onRemoveItem={removeDesignItem}
-            onAddItem={addDesignItem}
-          />
-        )}
         <div
           ref={artboardRef}
           className="studio-v2-viewport"
@@ -906,8 +890,20 @@ export function StudioCanvasWorkspace({
       </div>
 
       <aside className="studio-v2-inspector">
-        <div className="studio-v2-panel-header">Thuộc tính</div>
-        {selectedNode ? (
+        <div className="studio-v2-panel-header"><span>Thuộc tính</span><BsIcon name="sliders" className="h-4 w-4 text-slate-500" /></div>
+        {selectedNode && isDesignNode(selectedNode) ? (
+          <DesignModal
+            embedded
+            node={selectedNode}
+            projectId={projectId}
+            onClose={() => store.clearSelection()}
+            onUpdateProps={updateDesignProps}
+            onUpdateStyle={updateDesignStyle}
+            onUpdateItem={updateDesignItem}
+            onRemoveItem={removeDesignItem}
+            onAddItem={addDesignItem}
+          />
+        ) : selectedNode ? (
           <div className="studio-v2-inspector-content">
             <label>
               Tên lớp

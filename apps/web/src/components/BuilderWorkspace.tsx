@@ -1,32 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PuckRender, type Data } from "@builder/registry/puck";
-import { PuckRender as PuckPreviewRender, puckConfig } from "@builder/registry/puck";
+import type { Data } from "@puckeditor/core";
+import { PuckRender, puckConfig } from "@builder/registry/puck";
 import { StudioCanvasWorkspace } from "@/components/editor/StudioCanvasWorkspace";
 import type { LegacyPageData } from "@builder/canvas-engine";
-
-import "@puckeditor/core/dist/index.css";
 import {
   DEFAULT_THEME_TOKENS,
   extractFlowTargetsFromDocument,
   GOOGLE_FONT_OPTIONS,
-  puckConfig,
   setFlowEditorContext,
   type CanonicalPuckData,
   type PreviewRuntimeHandlers,
   type ThemeTokens,
 } from "@builder/registry/puck";
-import { FloatingComponentOverlay } from "@/components/editor/FloatingToolbar";
-import { GroupedInspector } from "@/components/editor/GroupedInspector";
-import { CanvasMarqueeSelection } from "@/components/editor/CanvasMarqueeSelection";
-import { createCanvaPlugins } from "@/components/editor/CanvaLeftRail";
 import { BsIcon } from "@/components/editor/bs-icons";
-import {
-  CanvasOverlayContext,
-  useCanvasOverlay,
-} from "@/components/editor/CanvasOverlayState";
 
 export interface WorkspacePageItem {
   id: string;
@@ -45,120 +34,9 @@ interface BuilderWorkspaceProps {
   initialPages: WorkspacePageItem[];
 }
 
-const PUCK_IFRAME_CONFIG = {
-  enabled: true,
-  waitForStyles: false,
-  syncHostStyles: true,
-} as const;
-
-// Rollout switch: keep the legacy Puck overlay available for an immediate,
-// configuration-only rollback while Canvas Engine V2 is being adopted.
-const CANVAS_ENGINE_V2_ENABLED = process.env.NEXT_PUBLIC_CANVAS_ENGINE_V2 !== "false";
-
 const GOOGLE_FONTS_HREF = `https://fonts.googleapis.com/css2?${GOOGLE_FONT_OPTIONS.map(
   (f) => `family=${encodeURIComponent(f.value).replace(/%20/g, "+")}:wght@400;500;600;700;800`
 ).join("&")}&display=swap`;
-
-const WorkspaceThemeContext = createContext<ThemeTokens>(DEFAULT_THEME_TOKENS);
-
-function IframeThemeSync({
-  document: iframeDoc,
-  children,
-}: {
-  document?: Document;
-  children: ReactNode;
-}) {
-  const theme = useContext(WorkspaceThemeContext);
-  const { showGrid, libraryDragType, setLibraryDragType } = useCanvasOverlay();
-
-  useEffect(() => {
-    const doc = iframeDoc;
-    if (!doc?.head) return;
-
-    const fontLinkId = "canva-builder-google-fonts";
-    if (!doc.getElementById(fontLinkId)) {
-      const link = doc.createElement("link");
-      link.id = fontLinkId;
-      link.rel = "stylesheet";
-      link.href = GOOGLE_FONTS_HREF;
-      doc.head.appendChild(link);
-    }
-
-    const themeStyleId = "canva-builder-theme-tokens";
-    let styleEl = doc.getElementById(themeStyleId) as HTMLStyleElement | null;
-    if (!styleEl) {
-      styleEl = doc.createElement("style");
-      styleEl.id = themeStyleId;
-      doc.head.appendChild(styleEl);
-    }
-
-    const gridRules = showGrid
-      ? `
-      [data-freeform-frame], .canva-freeform-slot {
-        background-image: linear-gradient(to right, rgba(99, 102, 241, 0.14) 1px, transparent 1px),
-                          linear-gradient(to bottom, rgba(99, 102, 241, 0.14) 1px, transparent 1px) !important;
-        background-size: 20px 20px !important;
-      }`
-      : "";
-
-    styleEl.textContent = `
-      :root {
-        --primary-color: ${theme.primaryColor};
-        --bg-color: ${theme.backgroundColor};
-        --text-color: ${theme.textColor};
-        --font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
-        --radius: ${theme.borderRadius};
-      }
-      html {
-        overflow-x: hidden !important;
-        scrollbar-gutter: stable;
-      }
-      body {
-        font-family: ${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif;
-        background-color: ${theme.backgroundColor};
-        color: ${theme.textColor};
-        overflow-x: hidden !important;
-      }
-      #frame-root {
-        position: relative;
-        padding-bottom: 64px;
-      }
-      .canva-freeform-slot { position: relative; isolation: isolate; }
-      ${gridRules}
-    `;
-  }, [iframeDoc, theme, showGrid]);
-
-  useEffect(() => {
-    const doc = iframeDoc;
-    const root = doc?.getElementById("frame-root");
-    if (!doc || !root) return;
-    const onDragOver = (event: DragEvent) => {
-      if (!libraryDragType) return;
-      event.preventDefault();
-      if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
-    };
-    const onDrop = (event: DragEvent) => {
-      if (!libraryDragType) return;
-      event.preventDefault();
-      doc.defaultView?.parent?.dispatchEvent(new CustomEvent("canva-library-drop", {
-        detail: {
-          type: libraryDragType,
-          clientX: event.clientX,
-          clientY: event.clientY,
-        },
-      }));
-      setLibraryDragType(null);
-    };
-    root.addEventListener("dragover", onDragOver);
-    root.addEventListener("drop", onDrop);
-    return () => {
-      root.removeEventListener("dragover", onDragOver);
-      root.removeEventListener("drop", onDrop);
-    };
-  }, [iframeDoc, libraryDragType, setLibraryDragType]);
-
-  return <>{children}</>;
-}
 
 interface CodePreviewBundle {
   htmlFiles: Array<{
@@ -241,62 +119,6 @@ export function BuilderWorkspace({
     };
   }, []);
 
-  const canvaPlugins = useMemo(
-    () =>
-      createCanvaPlugins({
-        projectId,
-        theme,
-        onChangeTheme: handleUpdateTheme,
-      }),
-    [projectId, theme, handleUpdateTheme]
-  );
-
-  const puckOverrides = useMemo(
-    () => ({
-      headerActions: () => <></>,
-      fields: ({
-        children,
-        fields,
-        itemSelector,
-        isLoading,
-      }: {
-        children: ReactNode;
-        fields: Partial<Record<string, ReactNode>>;
-        itemSelector?: { index: number; zone?: string } | null;
-        isLoading: boolean;
-      }) => (
-        <GroupedInspector
-          fields={fields}
-          itemSelector={itemSelector}
-          isLoading={isLoading}
-        >
-          {children}
-        </GroupedInspector>
-      ),
-      componentOverlay: (overlayProps: {
-        children: ReactNode;
-        hover: boolean;
-        isSelected: boolean;
-        componentId: string;
-        componentType: string;
-      }) => CANVAS_ENGINE_V2_ENABLED
-        ? <FloatingComponentOverlay {...overlayProps} />
-        : <>{overlayProps.children}</>,
-      iframe: ({
-        children,
-        document: iframeDoc,
-      }: {
-        children: ReactNode;
-        document?: Document;
-      }) => (
-        <IframeThemeSync document={iframeDoc}>
-          {children}
-          {CANVAS_ENGINE_V2_ENABLED && <CanvasMarqueeSelection />}
-        </IframeThemeSync>
-      ),
-    }),
-    []
-  );
   const [pagesList, setPagesList] = useState<WorkspacePageItem[]>(initialPages);
   const homePage =
     initialPages.find((p) => p.isHome) ?? initialPages[0]!;
@@ -337,28 +159,6 @@ export function BuilderWorkspace({
   const [exportError, setExportError] = useState<string | null>(null);
   const [showAiPanel, setShowAiPanel] = useState(false);
 
-  const [snapEnabled, setSnapEnabled] = useState(true);
-  const [showGrid, setShowGrid] = useState(false);
-  const [croppingId, setCroppingId] = useState<string | null>(null);
-  const [selectedLayerIds, setSelectedLayerIds] = useState<string[]>([]);
-  const [libraryDragType, setLibraryDragType] = useState<string | null>(null);
-
-  const canvasOverlayValue = useMemo(
-    () => ({
-      snapEnabled,
-      setSnapEnabled,
-      showGrid,
-      setShowGrid,
-      croppingId,
-      setCroppingId,
-      selectedLayerIds,
-      setSelectedLayerIds,
-      libraryDragType,
-      setLibraryDragType,
-    }),
-    [snapEnabled, showGrid, croppingId, selectedLayerIds, libraryDragType]
-  );
-
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const renamePromiseRef = useRef<Promise<void> | null>(null);
 
@@ -366,7 +166,6 @@ export function BuilderWorkspace({
   const latestDataRef = useRef<Data>(activePage.dataJson);
   const lastSavedJsonRef = useRef<string>(JSON.stringify(activePage.dataJson));
   const isDirtyRef = useRef(false);
-  const transientPuckActionRef = useRef(false);
   const isSavingRef = useRef(false);
   const queuedSaveRef = useRef(false);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -510,9 +309,6 @@ export function BuilderWorkspace({
   const handleEditorChange = useCallback(
     (nextData: Data) => {
       latestDataRef.current = nextData;
-      const isTransient = transientPuckActionRef.current;
-      transientPuckActionRef.current = false;
-      if (isTransient) return;
       isDirtyRef.current = true;
 
       if (debounceTimerRef.current) {
@@ -537,10 +333,6 @@ export function BuilderWorkspace({
     },
     [persistDocument, syncFlowContextNow]
   );
-
-  const handlePuckAction = useCallback((action: PuckAction) => {
-    transientPuckActionRef.current = action.recordHistory === false;
-  }, []);
 
   useEffect(() => {
     const flushOnBackground = () => {

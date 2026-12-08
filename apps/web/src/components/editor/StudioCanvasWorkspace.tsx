@@ -144,19 +144,13 @@ export function StudioCanvasWorkspace({
     const root = renderRootRef.current;
     if (!root) return;
     const nodes = snapshot.document.nodes;
-    root.querySelectorAll<HTMLElement>("[data-canvas-flow-root]").forEach((element) => {
-      delete element.dataset.canvasFlowRoot;
-      element.style.removeProperty("display");
-      element.style.removeProperty("flex-direction");
-      element.style.removeProperty("min-height");
-    });
     // Remove previous Canvas annotations and styles so visibility/frame edits cannot linger.
     root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => {
       delete element.dataset.canvasId;
       delete element.dataset.canvasType;
       delete element.dataset.canvasLayout;
       delete element.dataset.canvasParentId;
-      for (const property of ["position", "left", "top", "width", "height", "transform", "transform-origin", "z-index", "visibility", "margin-top"]) {
+      for (const property of ["position", "left", "top", "right", "bottom", "width", "height", "transform", "transform-origin", "z-index", "visibility", "margin-top"]) {
         element.style.removeProperty(property);
       }
     });
@@ -192,15 +186,16 @@ export function StudioCanvasWorkspace({
       .map((id) => root.ownerDocument.getElementById(id))
       .filter((element): element is HTMLElement => Boolean(element && root.contains(element)));
     const footerElement = rootElements.find((element) => element.dataset.canvasType === "Footer");
-    const flowRoot = rootElements[0]?.parentElement;
-    if (footerElement && flowRoot && rootElements.every((element) => element.parentElement === flowRoot)) {
-      // Flow root fills the artboard; margin-top:auto pushes the Footer to
-      // the actual page bottom while keeping it in normal document flow.
-      flowRoot.dataset.canvasFlowRoot = "true";
-      flowRoot.style.display = "flex";
-      flowRoot.style.flexDirection = "column";
-      flowRoot.style.minHeight = "100%";
-      footerElement.style.marginTop = "auto";
+    if (footerElement) {
+      // Puck wraps root items in an internal container, so flex auto margins
+      // cannot reliably reach the artboard. Anchor only the Footer to this
+      // editor artboard; it remains page-relative and never becomes viewport-fixed.
+      footerElement.style.position = "absolute";
+      footerElement.style.left = "0";
+      footerElement.style.right = "0";
+      footerElement.style.bottom = "0";
+      footerElement.style.width = "100%";
+      footerElement.style.marginTop = "0";
     }
     const frame = requestAnimationFrame(measureSelection);
     const observer = typeof ResizeObserver !== "undefined"

@@ -622,11 +622,11 @@ body:has(#frame-root) {
   border-bottom: 1px solid rgb(148 163 184 / 0.24);
   font-weight: 700;
 }
-@media (max-width: 767px) {
+@media (max-width: 900px) {
   .studio-header-nav { display: none !important; }
   .studio-header-menu-button { display: inline-flex !important; }
 }
-@container (max-width: 767px) {
+@container (max-width: 900px) {
   .studio-header-nav { display: none !important; }
   .studio-header-menu-button { display: inline-flex !important; }
   .studio-header-drawer-backdrop { position: absolute; min-height: 100vh; }

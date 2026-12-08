@@ -424,6 +424,8 @@ export function StudioCanvasWorkspace({
   const selectedBounds = selectedId ? bounds[selectedId] : undefined;
   const selectedNode = selectedId ? snapshot.document.nodes[selectedId] : undefined;
   const isFreeformSelection = selectedNode?.layout.mode === "freeform";
+  const footerNodeId = snapshot.document.rootIds.find((id) => snapshot.document.nodes[id]?.type === "Footer");
+  const footerBounds = footerNodeId ? bounds[footerNodeId] : undefined;
   const designNode = designModalId ? snapshot.document.nodes[designModalId] : undefined;
   const isDesignNode = (node?: CanvasDocument["nodes"][string]) =>
     node?.type === "HeaderNavbar" || node?.type === "Footer";
@@ -501,6 +503,10 @@ export function StudioCanvasWorkspace({
       { type: "node.update", nodeId, patch: { props: { ...node.props, [slotName]: slot } } },
       { type: "node.insert", node: child, index: node.childIds.length },
     ]);
+  };
+
+  const extendBody = () => {
+    store.apply({ type: "page.resize", height: snapshot.document.page.height + 240 });
   };
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -834,6 +840,18 @@ export function StudioCanvasWorkspace({
                   />
                 );
               })}
+              {footerBounds && (
+                <div
+                  className="studio-v2-body-extension-control"
+                  style={{ top: footerBounds.top }}
+                  data-studio-control
+                >
+                  <div className="studio-v2-body-extension-line" />
+                  <button type="button" onClick={extendBody} aria-label="Mở rộng vùng nội dung" title="Thêm chiều cao cho Body">
+                    <BsIcon name="plus" className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
               {selectedBounds && isFreeformSelection && (
                 <div
                   className="studio-v2-transform-toolbar"

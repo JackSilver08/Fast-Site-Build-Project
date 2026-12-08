@@ -106,6 +106,10 @@
   outline: 1px solid rgba(255,255,255,.92); border-radius: 2px;
 }
 .studio-v2-selection-outline.is-primary { border-width: 2px; box-shadow: 0 0 0 1px rgba(52,120,246,.18); }
+.studio-v2-body-extension-control { position: absolute; right: 0; left: 0; height: 2px; z-index: 99998; pointer-events: none; }
+.studio-v2-body-extension-line { position: absolute; top: 0; right: 0; left: 0; height: 2px; background: #3b82f6; opacity: .85; }
+.studio-v2-body-extension-control button { position: absolute; top: -13px; left: 9px; display: inline-flex; width: 28px; height: 28px; align-items: center; justify-content: center; border: 2px solid #3b82f6; border-radius: 999px; background: #fff; color: #2563eb; box-shadow: 0 2px 8px rgba(37,99,235,.28); pointer-events: auto; }
+.studio-v2-body-extension-control button:hover { background: #eff6ff; transform: scale(1.06); }
 .studio-v2-rotate-handle {
   position: absolute; width: 20px; height: 20px; padding: 0; border: 2px solid #3b82f6;
   border-radius: 999px; background: #fff; color: #2563eb; cursor: grab; pointer-events: auto;

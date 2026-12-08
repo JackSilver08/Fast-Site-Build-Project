@@ -16,6 +16,7 @@ export class CanvasOperationError extends Error {
 }
 
 export type CanvasOperation =
+  | { type: "page.resize"; height: number }
   | { type: "node.insert"; node: CanvasNode; parentId?: NodeId | null; index?: number }
   | {
       type: "node.update";
@@ -83,6 +84,13 @@ function applyOperation(
   const next = cloneDocument(document);
 
   switch (operation.type) {
+    case "page.resize": {
+      if (!Number.isFinite(operation.height) || operation.height <= 0) {
+        throw new CanvasOperationError("Page height must be a finite positive number");
+      }
+      next.page.height = operation.height;
+      break;
+    }
     case "node.insert": {
       const node = structuredClone(operation.node);
       if (!node.id || next.nodes[node.id]) {

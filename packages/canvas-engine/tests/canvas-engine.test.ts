@@ -123,6 +123,14 @@ test("resizes and rotates freeform nodes only", () => {
   );
 });
 
+test("resizes the page height immutably", () => {
+  const before = createEmptyCanvasDocument({ id: "page-height" });
+  const after = applyCanvasOperation(before, { type: "page.resize", height: 1280 });
+  assert.equal(before.page.height, 900);
+  assert.equal(after.page.height, 1280);
+  assert.throws(() => applyCanvasOperation(before, { type: "page.resize", height: 0 }));
+});
+
 test("duplicates complete subtrees with fresh ids and deletes descendants", () => {
   const duplicated = applyCanvasOperation(fixture(), {
     type: "node.duplicate",

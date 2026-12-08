@@ -14,6 +14,7 @@ export interface AiOperationValidation {
 }
 
 function operationNodeIds(operation: CanvasOperation): NodeId[] {
+  if (operation.type === "page.resize") return [];
   if (operation.type === "node.insert") {
     return [operation.node.id, ...(operation.parentId ? [operation.parentId] : [])];
   }

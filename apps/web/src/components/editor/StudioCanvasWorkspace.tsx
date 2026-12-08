@@ -341,6 +341,7 @@ export function StudioCanvasWorkspace({
   const transientFrameRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
 
   const measureSelection = useCallback(() => {
     const artboard = artboardRef.current;
@@ -637,6 +638,62 @@ export function StudioCanvasWorkspace({
     store.select(id);
   };
 
+  const uploadImage = async (file: File, replaceNodeId?: NodeId) => {
+    setIsUploadingImage(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const response = await fetch(`/api/v1/projects/${projectId}/assets`, { method: "POST", body: form });
+      const result = (await response.json()) as { asset?: { url?: string }; error?: string };
+      if (!response.ok || !result.asset?.url) throw new Error(result.error || "Không thể tải hình ảnh");
+
+      if (replaceNodeId) {
+        const node = store.document.nodes[replaceNodeId];
+        if (node?.type === "ImageBlock") {
+          store.apply({
+            type: "node.update",
+            nodeId: replaceNodeId,
+            patch: { props: { ...node.props, src: result.asset.url, alt: file.name.replace(/\.[^/.]+$/, "") } },
+          });
+          store.select(replaceNodeId);
+        }
+        return;
+      }
+
+      const id = `image-${crypto.randomUUID()}`;
+      store.apply({
+        type: "node.insert",
+        node: createFreeformNode({
+          id,
+          type: "ImageBlock",
+          name: "Hình ảnh",
+          props: {
+            src: result.asset.url,
+            alt: file.name.replace(/\.[^/.]+$/, ""),
+            fit: "fill",
+            cropZoom: 1,
+            focusX: 50,
+            focusY: 50,
+            visualStyle: { borderRadius: "12px" },
+          },
+          frame: {
+            x: 120,
+            y: 120,
+            width: 320,
+            height: 220,
+            rotation: 0,
+            zIndex: Object.keys(snapshot.document.nodes).length + 1,
+          },
+        }),
+      });
+      store.select(id);
+    } catch (error) {
+      window.alert(error instanceof Error ? error.message : "Không thể tải hình ảnh");
+    } finally {
+      setIsUploadingImage(false);
+    }
+  };
+
   const handleInsertLayout = (type: "HeaderNavbar" | "Footer") => {
     const id = `${type.toLowerCase()}-${crypto.randomUUID()}`;
     const node = type === "HeaderNavbar"
@@ -738,6 +795,22 @@ export function StudioCanvasWorkspace({
                 <BsIcon name={shape.icon} className="h-4 w-4" />
               </button>
             ))}
+          </div>
+          <div className="studio-v2-image-action">
+            <label title="Tải ảnh lên và thêm vào Canvas">
+              <BsIcon name="image" className="h-4 w-4" />
+              <span>{isUploadingImage ? "Đang tải ảnh..." : "Thêm hình ảnh"}</span>
+              <input
+                type="file"
+                accept="image/*"
+                disabled={isUploadingImage}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.currentTarget.value = "";
+                  if (file) void uploadImage(file);
+                }}
+              />
+            </label>
           </div>
           <div className="studio-v2-library-heading"><span>Bố cục website</span><span>2</span></div>
           <div className="studio-v2-layout-actions">
@@ -940,6 +1013,24 @@ export function StudioCanvasWorkspace({
             </label>
             {selectedNode.layout.mode === "freeform" ? (
               <>
+                {selectedNode.type === "ImageBlock" && (
+                  <div className="studio-v2-image-replace">
+                    <label>
+                      Ảnh
+                      <input
+                        type="file"
+                        accept="image/*"
+                        disabled={isUploadingImage}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          event.currentTarget.value = "";
+                          if (file) void uploadImage(file, selectedNode.id);
+                        }}
+                      />
+                    </label>
+                    <small>Kéo 4 góc để thay đổi kích thước tự do.</small>
+                  </div>
+                )}
                 {(["x", "y", "width", "height", "rotation"] as const).map((key) => (
                   <label key={key}>
                     {key}

@@ -48,3 +48,29 @@ test("round-trips persisted page height and background metadata", () => {
   assert.equal(restored.page.height, 1440);
   assert.equal(restored.page.background, "#f4f7fb");
 });
+
+test("preserves an uploaded ImageBlock as a freeform node with editable corners", () => {
+  const document = legacyPuckToCanvasDocument({
+    content: [{
+      type: "ImageBlock",
+      props: {
+        id: "uploaded-image",
+        src: "/api/v1/assets/image-1",
+        alt: "Uploaded image",
+        frame: { x: 120, y: 80, w: 320, h: 220, rotate: 0 },
+      },
+    }],
+  }, { id: "image-page" });
+
+  assert.equal(document.nodes["uploaded-image"]?.layout.mode, "freeform");
+  const legacy = canvasDocumentToLegacyPuck(document);
+  assert.equal(legacy.content?.[0]?.type, "ImageBlock");
+  assert.equal(legacy.content?.[0]?.props?.src, "/api/v1/assets/image-1");
+  assert.deepEqual(legacy.content?.[0]?.props?.frame, {
+    x: 120,
+    y: 80,
+    w: 320,
+    h: 220,
+    rotate: 0,
+  });
+});

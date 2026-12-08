@@ -14,6 +14,12 @@ export interface LegacyComponentData {
 
 export interface LegacyPageData {
   content?: LegacyComponentData[];
+  /** Persisted canvas metadata kept alongside the legacy Puck content tree. */
+  page?: {
+    width?: number;
+    height?: number;
+    background?: string;
+  };
 }
 
 function getStableId(item: LegacyComponentData, path: string, used: Set<string>): string {
@@ -50,7 +56,17 @@ export function legacyPuckToCanvasDocument(
   data: LegacyPageData,
   options: { id: string; title?: string; width?: number; height?: number } = { id: "legacy-page" },
 ): CanvasDocument {
-  const document = createEmptyCanvasDocument(options);
+  const persistedPage = data.page;
+  const document = createEmptyCanvasDocument({
+    ...options,
+    ...(typeof persistedPage?.width === "number" && Number.isFinite(persistedPage.width)
+      ? { width: persistedPage.width }
+      : {}),
+    ...(typeof persistedPage?.height === "number" && Number.isFinite(persistedPage.height)
+      ? { height: persistedPage.height }
+      : {}),
+    ...(typeof persistedPage?.background === "string" ? { background: persistedPage.background } : {}),
+  });
   const used = new Set<string>();
   const visit = (item: LegacyComponentData, parentId: string | null, path: string, freeformParent: boolean, slotName?: string): string => {
     const id = getStableId(item, path, used);
@@ -102,5 +118,12 @@ export function canvasDocumentToLegacyPuck(document: CanvasDocument): LegacyPage
     for (const [slot, children] of childrenBySlot) props[slot] = children;
     return { type: node.type, props };
   };
-  return { content: document.rootIds.map(build) };
+  return {
+    content: document.rootIds.map(build),
+    page: {
+      width: document.page.width,
+      height: document.page.height,
+      background: document.page.background,
+    },
+  };
 }

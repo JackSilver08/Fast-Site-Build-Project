@@ -70,7 +70,17 @@ export function legacyPageToCanvasDocument(
   data: LegacyPageData,
   options: { id: string; title?: string; width?: number; height?: number },
 ): CanvasDocument {
-  const document = createEmptyCanvasDocument(options);
+  const persistedPage = data.page;
+  const document = createEmptyCanvasDocument({
+    ...options,
+    ...(typeof persistedPage?.width === "number" && Number.isFinite(persistedPage.width)
+      ? { width: persistedPage.width }
+      : {}),
+    ...(typeof persistedPage?.height === "number" && Number.isFinite(persistedPage.height)
+      ? { height: persistedPage.height }
+      : {}),
+    ...(typeof persistedPage?.background === "string" ? { background: persistedPage.background } : {}),
+  });
   const used = new Set<string>();
 
   const visit = (

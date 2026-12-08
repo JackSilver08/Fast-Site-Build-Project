@@ -27,3 +27,24 @@ test("legacy Puck data migrates into a valid flow/freeform document tree", () =>
     rotate: 0,
   });
 });
+
+test("round-trips persisted page height and background metadata", () => {
+  const document = legacyPuckToCanvasDocument({
+    content: [],
+    page: { height: 1440, background: "#f4f7fb" },
+  }, { id: "page" });
+
+  assert.equal(document.page.height, 1440);
+  assert.equal(document.page.background, "#f4f7fb");
+
+  const roundTrip = canvasDocumentToLegacyPuck(document);
+  assert.deepEqual(roundTrip.page, {
+    width: 1440,
+    height: 1440,
+    background: "#f4f7fb",
+  });
+
+  const restored = legacyPuckToCanvasDocument(roundTrip, { id: "page" });
+  assert.equal(restored.page.height, 1440);
+  assert.equal(restored.page.background, "#f4f7fb");
+});

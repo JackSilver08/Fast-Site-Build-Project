@@ -20,6 +20,15 @@ test("converts legacy Puck sections, header and footer to canonical Flow nodes",
   assert.equal(document.nodes.link?.slotName, "navItems");
 });
 
+test("restores persisted page height when reopening a page", () => {
+  const document = legacyPageToCanvasDocument({
+    content: [],
+    page: { height: 1380 },
+  }, { id: "page-height", height: 900 });
+
+  assert.equal(document.page.height, 1380);
+});
+
 test("keeps the frame container in Flow and puts only framed descendants in Freeform", () => {
   const document = legacyPageToCanvasDocument({
     content: [{

@@ -56,32 +56,6 @@ interface ToastItem {
   variant: "info" | "success" | "error";
 }
 
-function findFirstComponentId(data: Data, type: string): string | null {
-  const visit = (value: unknown): string | null => {
-    if (Array.isArray(value)) {
-      for (const item of value) {
-        const found = visit(item);
-        if (found) return found;
-      }
-      return null;
-    }
-    if (!value || typeof value !== "object") return null;
-    const record = value as Record<string, unknown>;
-    if (record.type === type) {
-      const props = record.props;
-      if (props && typeof props === "object" && typeof (props as Record<string, unknown>).id === "string") {
-        return (props as Record<string, unknown>).id as string;
-      }
-    }
-    for (const child of Object.values(record)) {
-      const found = visit(child);
-      if (found) return found;
-    }
-    return null;
-  };
-  return visit(data);
-}
-
 export function BuilderWorkspace({
   projectId,
   projectName,
@@ -174,37 +148,39 @@ export function BuilderWorkspace({
     if (viewMode !== "preview") return;
     const container = previewScrollRef.current;
     if (!container) return;
+    const pageRoot = container.querySelector<HTMLElement>("[data-preview-page-root]");
+    if (!pageRoot) return;
     const cleanup = () => {
-      container.querySelectorAll<HTMLElement>("[data-preview-flow-root]").forEach((element) => {
-        delete element.dataset.previewFlowRoot;
-        element.style.removeProperty("display");
-        element.style.removeProperty("flex-direction");
-        element.style.removeProperty("min-height");
-      });
-      container.querySelectorAll<HTMLElement>("[data-preview-footer]").forEach((element) => {
+      pageRoot.style.removeProperty("position");
+      pageRoot.querySelectorAll<HTMLElement>("[data-preview-footer]").forEach((element) => {
         delete element.dataset.previewFooter;
-        element.style.removeProperty("margin-top");
+        element.style.removeProperty("position");
+        element.style.removeProperty("left");
+        element.style.removeProperty("right");
+        element.style.removeProperty("bottom");
+        element.style.removeProperty("width");
       });
     };
-    cleanup();
-    const footerId = findFirstComponentId(
-      activePage.id === activePageId ? data : activePage.dataJson,
-      "Footer",
-    );
-    if (!footerId) return cleanup;
-    const footer = container.querySelector<HTMLElement>(`#${CSS.escape(footerId)}`);
-    const parent = footer?.parentElement;
-    if (!footer || !parent) return cleanup;
-    const pageRoot = footer.closest<HTMLElement>("[data-preview-page-root]");
-    if (!pageRoot || !pageRoot.contains(parent)) return cleanup;
-    parent.dataset.previewFlowRoot = "true";
-    parent.style.display = "flex";
-    parent.style.flexDirection = "column";
-    parent.style.minHeight = "100%";
-    footer.dataset.previewFooter = "true";
-    footer.style.marginTop = "auto";
-    return cleanup;
-  }, [activePage.dataJson, activePage.id, activePageId, data, previewRefreshKey, viewMode]);
+    const applyFooterAnchor = () => {
+      const footer = pageRoot.querySelector<HTMLElement>("footer");
+      if (!footer) return;
+      pageRoot.style.position = "relative";
+      footer.dataset.previewFooter = "true";
+      footer.style.position = "absolute";
+      footer.style.left = "0";
+      footer.style.right = "0";
+      footer.style.bottom = "0";
+      footer.style.width = "100%";
+    };
+    const observer = new MutationObserver(applyFooterAnchor);
+    observer.observe(pageRoot, { childList: true, subtree: true });
+    const frame = requestAnimationFrame(applyFooterAnchor);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      cleanup();
+    };
+  }, [previewRefreshKey, viewMode]);
 
   const [showNewPageModal, setShowNewPageModal] = useState(false);
   const [newPageTitle, setNewPageTitle] = useState("");

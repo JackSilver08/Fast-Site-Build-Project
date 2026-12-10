@@ -1,10 +1,74 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeResponsiveOverride, resolveResponsiveFrame } from "../src/index.ts";
+import {
+  clearResponsiveOverride,
+  computeResolvedBodyLayout,
+  createEmptyCanvasDocument,
+  createFlowNode,
+  createFreeformNode,
+  mergeResponsiveOverride,
+  resolveResponsiveFrame,
+  resolveViewportFrame,
+} from "../src/index.ts";
 
 test("responsive frame overrides preserve the base frame", () => {
   const base = { x: 100, y: 40, width: 500, height: 240, rotation: 0, zIndex: 1 };
   const overrides = mergeResponsiveOverride(undefined, "mobile", { x: 16, width: 320, height: 180 });
   assert.deepEqual(resolveResponsiveFrame(base, "desktop", overrides), base);
   assert.deepEqual(resolveResponsiveFrame(base, "mobile", overrides), { ...base, x: 16, width: 320, height: 180 });
+  assert.equal(clearResponsiveOverride(overrides, "mobile"), undefined);
+});
+
+test("resolveViewportFrame auto-scales tablet/mobile frames and applies explicit overrides", () => {
+  const base = { x: 720, y: 200, width: 360, height: 180, rotation: 0, zIndex: 2 };
+  const autoTablet = resolveViewportFrame(base, "tablet", undefined, { baseWidth: 1440 });
+  assert.equal(autoTablet.x, 384);
+  assert.equal(autoTablet.width, 192);
+  assert.equal(autoTablet.height, 96);
+
+  const overriddenMobile = resolveViewportFrame(
+    base,
+    "mobile",
+    { mobile: { x: 20, width: 350 } },
+    { baseWidth: 1440, minTop: 80 },
+  );
+  assert.equal(overriddenMobile.x, 20);
+  assert.equal(overriddenMobile.width, 350);
+  assert.ok(overriddenMobile.y >= 80);
+});
+
+test("computeResolvedBodyLayout keeps mobile elements below Header and Footer after content", () => {
+  const document = createEmptyCanvasDocument({ id: "responsive-page", width: 1440, height: 900 });
+  const header = createFlowNode({ id: "header", type: "HeaderNavbar" });
+  const image = createFreeformNode({
+    id: "hero-img",
+    type: "ImageBlock",
+    frame: { x: 120, y: 120, width: 400, height: 260, rotation: 0, zIndex: 1 },
+  });
+  const text = createFreeformNode({
+    id: "hero-text",
+    type: "Heading",
+    frame: { x: 120, y: 420, width: 460, height: 80, rotation: 0, zIndex: 2 },
+    responsive: { mobile: { y: 10 } },
+  });
+  const footer = createFlowNode({ id: "footer", type: "Footer" });
+  document.rootIds.push(header.id, image.id, text.id, footer.id);
+  document.nodes[header.id] = header;
+  document.nodes[image.id] = image;
+  document.nodes[text.id] = text;
+  document.nodes[footer.id] = footer;
+
+  const mobile = computeResolvedBodyLayout({
+    document,
+    breakpoint: "mobile",
+    headerHeight: 64,
+    footerHeight: 120,
+  });
+
+  assert.equal(mobile.viewportWidth, 390);
+  assert.equal(mobile.bodyMinTop, 76);
+  assert.ok(mobile.frames["hero-img"]!.y >= 76, "auto-scaled mobile image must stay below Header");
+  assert.ok(mobile.frames["hero-text"]!.y >= 76, "manual mobile override cannot overlap Header");
+  assert.equal(mobile.configuredBodyHeight, 716);
+  assert.ok(mobile.bodyHeight >= mobile.maxFreeformBottom, "Body height must cover lowest content before Footer");
 });

@@ -1,6 +1,7 @@
 export type TemplateKey = "landing" | "portfolio" | "business" | "blank";
 export type ProjectSortKey = "updated_desc" | "name_asc";
 export type EditorSaveStatus = "saved" | "unsaved" | "saving" | "error";
+export type JetBTheme = "winter" | "sakura";
 
 export interface ProjectContentPreview {
   pageTitle: string | null;
@@ -59,6 +60,37 @@ const PREVIEW_PALETTES: ProjectPreviewMeta[] = [
   },
 ];
 
+const SAKURA_PREVIEW_PALETTES: ProjectPreviewMeta[] = [
+  {
+    variant: "hero",
+    accentFrom: "#f4dbe6",
+    accentTo: "#eed2e0",
+    chipColor: "#743a57",
+    surfaceTint: "rgba(218, 130, 174, 0.16)",
+  },
+  {
+    variant: "editorial",
+    accentFrom: "#efe0ee",
+    accentTo: "#e8d6eb",
+    chipColor: "#6a3f66",
+    surfaceTint: "rgba(182, 132, 198, 0.16)",
+  },
+  {
+    variant: "grid",
+    accentFrom: "#f7e0e6",
+    accentTo: "#f2d6df",
+    chipColor: "#7e3754",
+    surfaceTint: "rgba(226, 138, 168, 0.16)",
+  },
+  {
+    variant: "minimal",
+    accentFrom: "#f1dfeb",
+    accentTo: "#ebd5e4",
+    chipColor: "#6d4559",
+    surfaceTint: "rgba(196, 126, 168, 0.16)",
+  },
+];
+
 export function filterAndSortProjects<T extends ProjectSummaryLike>(
   projects: readonly T[],
   query: string,
@@ -81,12 +113,17 @@ export function filterAndSortProjects<T extends ProjectSummaryLike>(
   });
 }
 
-export function getProjectPreviewMeta(seed: string): ProjectPreviewMeta {
+export function getProjectPreviewMeta(
+  seed: string,
+  theme: JetBTheme = "winter"
+): ProjectPreviewMeta {
   let hash = 0;
   for (let i = 0; i < seed.length; i++) {
     hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
   }
-  return PREVIEW_PALETTES[hash % PREVIEW_PALETTES.length] ?? PREVIEW_PALETTES[0]!;
+  const palettes =
+    theme === "sakura" ? SAKURA_PREVIEW_PALETTES : PREVIEW_PALETTES;
+  return palettes[hash % palettes.length] ?? palettes[0]!;
 }
 
 export function canLeaveEditorWithoutWarning(

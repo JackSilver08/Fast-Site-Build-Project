@@ -4,13 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Data } from "@puckeditor/core";
 import { StudioCanvasWorkspace } from "@/components/editor/StudioCanvasWorkspace";
-import type { LegacyPageData } from "@builder/canvas-engine";
+import { StudioPageRenderer } from "@/components/editor/StudioPageRenderer";
+import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
+import type { Breakpoint, LegacyPageData } from "@builder/canvas-engine";
 import {
   DEFAULT_THEME_TOKENS,
   extractFlowTargetsFromDocument,
   GOOGLE_FONT_OPTIONS,
-  PuckRender as PuckPreviewRender,
-  puckConfig,
   setFlowEditorContext,
   type CanonicalPuckData,
   type PreviewRuntimeHandlers,
@@ -141,133 +141,11 @@ export function BuilderWorkspace({
   const [isLeaving, setIsLeaving] = useState(false);
 
   const [viewMode, setViewMode] = useState<"edit" | "preview" | "code">("edit");
-  const [previewViewport, setPreviewViewport] = useState<
-    "desktop" | "tablet" | "mobile"
-  >("desktop");
+  const [activeViewport, setActiveViewport] = useState<Breakpoint>("desktop");
   const [previewRoute, setPreviewRoute] = useState<string>(activePage.route);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const previewScrollRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (viewMode !== "preview") return;
-    const container = previewScrollRef.current;
-    if (!container) return;
-    const pageRoot = container.querySelector<HTMLElement>("[data-preview-page-root]");
-    if (!pageRoot) return;
-    const cleanup = () => {
-      pageRoot.style.removeProperty("position");
-      pageRoot.style.removeProperty("min-height");
-      pageRoot.querySelectorAll<HTMLElement>("[data-preview-layout-base]").forEach((element) => {
-        try {
-          const base = JSON.parse(element.dataset.previewLayoutBase ?? "{}");
-          for (const property of ["left", "top", "width", "height", "transform"]) {
-            const value = base[property];
-            if (typeof value === "string") element.style.setProperty(property, value);
-          }
-          if (typeof base.transformOrigin === "string") element.style.transformOrigin = base.transformOrigin;
-        } catch {
-          // Ignore malformed transient metadata during unmount.
-        }
-        delete element.dataset.previewLayoutBase;
-      });
-      pageRoot.querySelectorAll<HTMLElement>("[data-preview-footer]").forEach((element) => {
-        delete element.dataset.previewFooter;
-        element.style.removeProperty("position");
-        element.style.removeProperty("left");
-        element.style.removeProperty("right");
-        element.style.removeProperty("bottom");
-        element.style.removeProperty("width");
-      });
-    };
-    const applyFooterAnchor = () => {
-      const footer = pageRoot.querySelector<HTMLElement>("footer");
-      if (!footer) return;
-      pageRoot.style.removeProperty("min-height");
-      pageRoot.style.position = "relative";
-      const rootRect = pageRoot.getBoundingClientRect();
-      const freeformElements = Array.from(pageRoot.querySelectorAll<HTMLElement>("*"))
-        .filter((element) => !footer.contains(element) && !element.closest("[data-mobile-menu-panel]"))
-        .filter((element) => window.getComputedStyle(element).position === "absolute")
-        .filter((element) => element.style.left && element.style.top && element.style.width);
-      const maxBaseRight = freeformElements.reduce((max, element) => {
-        const base = element.dataset.previewLayoutBase ? JSON.parse(element.dataset.previewLayoutBase) : null;
-        const left = Number.parseFloat(base?.left ?? element.style.left);
-        const width = Number.parseFloat(base?.width ?? element.style.width);
-        return Number.isFinite(left) && Number.isFinite(width) ? Math.max(max, left + width) : max;
-      }, rootRect.width);
-      const scale = Math.min(1, rootRect.width / Math.max(rootRect.width, maxBaseRight));
-      freeformElements.forEach((element) => {
-        if (!element.dataset.previewLayoutBase) {
-          element.dataset.previewLayoutBase = JSON.stringify({
-            left: element.style.left,
-            top: element.style.top,
-            width: element.style.width,
-            height: element.style.height,
-            transform: element.style.transform,
-            transformOrigin: element.style.transformOrigin,
-          });
-        }
-        const base = JSON.parse(element.dataset.previewLayoutBase);
-        const scaleProperty = (property: "left" | "top") => {
-          const value = Number.parseFloat(base[property]);
-          return Number.isFinite(value) ? `${value * scale}px` : "";
-        };
-        for (const property of ["left", "top"] as const) {
-          const value = scaleProperty(property);
-          if (value) element.style.setProperty(property, value);
-        }
-        for (const property of ["width", "height"] as const) {
-          if (base[property]) element.style.setProperty(property, base[property]);
-        }
-        const baseTransform = typeof base.transform === "string" ? base.transform : "";
-        element.style.transform = scale < 0.999 ? `scale(${scale})${baseTransform ? ` ${baseTransform}` : ""}` : baseTransform;
-        element.style.transformOrigin = baseTransform ? (base.transformOrigin || "center center") : "top left";
-      });
-      if (previewViewport === "mobile") {
-        const header = pageRoot.querySelector<HTMLElement>("header");
-        const headerRect = header?.getBoundingClientRect();
-        const mobileHeaderBottom = headerRect ? headerRect.bottom - rootRect.top : 0;
-        freeformElements.forEach((element) => {
-          if (header?.contains(element)) return;
-          const rect = element.getBoundingClientRect();
-          const currentTop = rect.top - rootRect.top;
-          const minimumTop = mobileHeaderBottom + 12;
-          if (currentTop < minimumTop) {
-            const top = Number.parseFloat(element.style.top);
-            if (Number.isFinite(top)) element.style.top = `${top + minimumTop - currentTop}px`;
-          }
-        });
-      }
-      const footerHeight = footer.getBoundingClientRect().height;
-      let maxBottom = pageRoot.clientHeight;
-      pageRoot.querySelectorAll<HTMLElement>("*").forEach((element) => {
-        if (footer.contains(element)) return;
-        if (element.closest("[data-mobile-menu-panel]")) return;
-        const style = window.getComputedStyle(element);
-        if (style.position !== "absolute" || element === footer) return;
-        const rect = element.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0) {
-          maxBottom = Math.max(maxBottom, rect.bottom - rootRect.top);
-        }
-      });
-      pageRoot.style.minHeight = `${Math.ceil(maxBottom + footerHeight)}px`;
-      footer.dataset.previewFooter = "true";
-      footer.style.position = "absolute";
-      footer.style.left = "0";
-      footer.style.right = "0";
-      footer.style.bottom = "0";
-      footer.style.width = "100%";
-    };
-    const observer = new MutationObserver(applyFooterAnchor);
-    observer.observe(pageRoot, { childList: true, subtree: true });
-    const frame = requestAnimationFrame(applyFooterAnchor);
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      cleanup();
-    };
-  }, [previewRefreshKey, previewViewport, viewMode]);
 
   const [showNewPageModal, setShowNewPageModal] = useState(false);
   const [newPageTitle, setNewPageTitle] = useState("");
@@ -819,6 +697,16 @@ export function BuilderWorkspace({
 
   const activePreviewPage =
     pagesList.find((p) => p.route === previewRoute) ?? activePage;
+  const activePreviewData =
+    activePreviewPage.id === activePage.id ? data : activePreviewPage.dataJson;
+  const previewDocument = useMemo(
+    () =>
+      legacyPageToCanvasDocument(activePreviewData as unknown as LegacyPageData, {
+        id: activePreviewPage.documentId,
+        title: activePreviewPage.title,
+      }),
+    [activePreviewData, activePreviewPage.documentId, activePreviewPage.title],
+  );
 
   const activeCodeText = useMemo(() => {
     if (!codeBundle) return "";
@@ -947,7 +835,19 @@ export function BuilderWorkspace({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="builder-puck-stage relative h-full min-h-0 min-w-0 flex-1 overflow-hidden">
           {viewMode === "edit" && (
-            <StudioCanvasWorkspace key={activePage.documentId} projectId={projectId} pageId={activePage.documentId} title={activePage.title} pages={pagesList.map(({ id, route, title: pageTitle }) => ({ id, route, title: pageTitle }))} targets={flowTargets} legacyData={data as unknown as LegacyPageData} onDocumentChange={handleEditorChange} />
+            <StudioCanvasWorkspace
+              key={activePage.documentId}
+              projectId={projectId}
+              pageId={activePage.documentId}
+              title={activePage.title}
+              pages={pagesList.map(({ id, route, title: pageTitle }) => ({ id, route, title: pageTitle }))}
+              targets={flowTargets}
+              theme={theme}
+              breakpoint={activeViewport}
+              onBreakpointChange={setActiveViewport}
+              legacyData={data as unknown as LegacyPageData}
+              onDocumentChange={handleEditorChange}
+            />
           )}
           {viewMode === "preview" && (
             <div className="flex h-full flex-col bg-slate-900">
@@ -959,15 +859,21 @@ export function BuilderWorkspace({
                   </button>
                 </div>
                 <div className="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-950 p-0.5">
-                  <button type="button" onClick={() => setPreviewViewport("desktop")} title="Desktop" className={`rounded p-1 ${previewViewport === "desktop" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="display" className="h-3.5 w-3.5" /></button>
-                  <button type="button" onClick={() => setPreviewViewport("tablet")} title="Tablet" className={`rounded p-1 ${previewViewport === "tablet" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="tablet" className="h-3.5 w-3.5" /></button>
-                  <button type="button" onClick={() => setPreviewViewport("mobile")} title="Mobile" className={`rounded p-1 ${previewViewport === "mobile" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="phone" className="h-3.5 w-3.5" /></button>
+                  <button type="button" data-viewport-btn="desktop" onClick={() => setActiveViewport("desktop")} title="Desktop" aria-label="Desktop" className={`rounded p-1 ${activeViewport === "desktop" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="display" className="h-3.5 w-3.5" /></button>
+                  <button type="button" data-viewport-btn="tablet" onClick={() => setActiveViewport("tablet")} title="Tablet" aria-label="Tablet" className={`rounded p-1 ${activeViewport === "tablet" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="tablet" className="h-3.5 w-3.5" /></button>
+                  <button type="button" data-viewport-btn="mobile" onClick={() => setActiveViewport("mobile")} title="Mobile" aria-label="Mobile" className={`rounded p-1 ${activeViewport === "mobile" ? "bg-slate-800 text-white" : "text-slate-400 hover:text-white"}`}><BsIcon name="phone" className="h-3.5 w-3.5" /></button>
                 </div>
               </div>
               <div ref={previewScrollRef} className="relative min-h-0 flex-1 overflow-auto bg-slate-800/70 p-4 sm:p-6">
-                <div data-preview-page-root key={`${activePreviewPage.id}-${previewRefreshKey}`} style={{ position: "relative", fontFamily: `${JSON.stringify(theme.fontFamily)}, system-ui, sans-serif`, backgroundColor: theme.backgroundColor, color: theme.textColor }} className={`mx-auto min-h-full overflow-hidden rounded-xl shadow-2xl ${previewViewport === "mobile" ? "max-w-[390px]" : previewViewport === "tablet" ? "max-w-[768px]" : "w-full max-w-6xl"}`}>
-                  <PuckPreviewRender config={puckConfig} data={activePreviewPage.id === activePage.id ? data : activePreviewPage.dataJson} metadata={{ previewHandlers }} />
-                </div>
+                <StudioPageRenderer
+                  key={`${activePreviewPage.id}-${previewRefreshKey}`}
+                  document={previewDocument}
+                  breakpoint={activeViewport}
+                  mode="preview"
+                  theme={theme}
+                  previewHandlers={previewHandlers}
+                  className="mx-auto overflow-x-hidden rounded-xl shadow-2xl"
+                />
                 {toasts.length > 0 && <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2">{toasts.map((t) => (
                   <div key={t.id} className={`rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-lg ${t.variant === "success" ? "bg-emerald-600" : t.variant === "error" ? "bg-red-600" : "bg-blue-600"}`}>{t.message}</div>
                 ))}</div>}

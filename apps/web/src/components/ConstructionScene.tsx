@@ -730,7 +730,12 @@ export function ConstructionScene({
   const autoLoopRef = useRef(true);
   const snowEnabledRef = useRef(snowEnabled);
   const stageVisualRef = useRef<Stage | null>(null);
-  const baseColorsRef = useRef(new Map<THREE.MeshStandardMaterial, string>());
+  const themeTargetsRef = useRef(
+    new Map<THREE.MeshStandardMaterial, { winter: THREE.Color; sakura: THREE.Color }>()
+  );
+  const themeTargetBlendRef = useRef(theme === "sakura" ? 1 : 0);
+  const themeCurrentBlendRef = useRef(theme === "sakura" ? 1 : 0);
+  const lightsRef = useRef<{ hemi: THREE.HemisphereLight; dir: THREE.DirectionalLight } | null>(null);
   const [phase, setPhase] = useState("Đang chuẩn bị công trình 3D");
   const [unavailable, setUnavailable] = useState(false);
   const [autoLoop, setAutoLoop] = useState(true);
@@ -756,7 +761,8 @@ export function ConstructionScene({
     const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
     camera.position.set(6.7, 5.1, 13);
     camera.lookAt(0, 2.5, 0);
-    world.add(new THREE.HemisphereLight("#e8f3ff", "#314269", 2.3));
+    const hemiLight = new THREE.HemisphereLight("#e8f3ff", "#314269", 2.3);
+    world.add(hemiLight);
     const light = new THREE.DirectionalLight("#fff2d9", 3);
     light.position.set(-4, 10, 8);
     light.castShadow = true;
@@ -764,12 +770,35 @@ export function ConstructionScene({
     light.shadow.camera.left = light.shadow.camera.bottom = -11;
     light.shadow.camera.right = light.shadow.camera.top = 11;
     world.add(light);
+    lightsRef.current = { hemi: hemiLight, dir: light };
     const stage = build(world);
     stageVisualRef.current = stage;
+    const winterHemiSky = new THREE.Color("#d9ecff");
+    const sakuraHemiSky = new THREE.Color("#fff6f8");
+    const winterHemiGround = new THREE.Color("#2b3e68");
+    const sakuraHemiGround = new THREE.Color("#7d5b77");
+    const winterDirColor = new THREE.Color("#e4efff");
+    const sakuraDirColor = new THREE.Color("#fff0d6");
     world.traverse((object) => {
-      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial)
-        baseColorsRef.current.set(object.material, object.material.color.getHexString());
+      if (object instanceof THREE.Mesh && object.material instanceof THREE.MeshStandardMaterial) {
+        const original = object.material.color.getHexString();
+        const winter = new THREE.Color(`#${original}`);
+        const sakura = new THREE.Color(SAKURA_COLORS[original] ?? `#${original}`);
+        themeTargetsRef.current.set(object.material, { winter, sakura });
+      }
     });
+    const applyThemeBlend = (t: number) => {
+      const eased = t * t * (3 - 2 * t);
+      for (const [material, pair] of themeTargetsRef.current) {
+        material.color.lerpColors(pair.winter, pair.sakura, eased);
+      }
+      hemiLight.color.lerpColors(winterHemiSky, sakuraHemiSky, eased);
+      hemiLight.groundColor.lerpColors(winterHemiGround, sakuraHemiGround, eased);
+      hemiLight.intensity = 2.25 + 0.3 * eased;
+      light.color.lerpColors(winterDirColor, sakuraDirColor, eased);
+      light.intensity = 2.85 + 0.25 * eased;
+    };
+    applyThemeBlend(themeCurrentBlendRef.current);
     const snow = createSnowField(world);
     const meteors = Array.from({ length: MAX_FLYING }, () => createMeteor(world));
     const fragments = createFragments(world);
@@ -951,6 +980,19 @@ export function ConstructionScene({
         weatherTime += snowDt;
         updateSnow(snow, stage, snowDt, weatherTime);
       }
+      if (Math.abs(themeCurrentBlendRef.current - themeTargetBlendRef.current) > 0.0005) {
+        if (reduced) {
+          themeCurrentBlendRef.current = themeTargetBlendRef.current;
+        } else {
+          const step = Math.min(0.05, dt || 0.016) / 0.78;
+          const diff = themeTargetBlendRef.current - themeCurrentBlendRef.current;
+          themeCurrentBlendRef.current =
+            Math.abs(diff) <= step
+              ? themeTargetBlendRef.current
+              : themeCurrentBlendRef.current + Math.sign(diff) * step;
+        }
+        applyThemeBlend(themeCurrentBlendRef.current);
+      }
       const current = cycle.phase === "building" ? constructionPhase(cycle.buildTime)
         : cycle.phase === "complete" ? "Công trình hoàn thành · chạm để gọi thiên thạch"
           : cycle.impacts ? `Công trình đang đổ · ${cycle.impacts} va chạm` : `Công nhân đang thoát · ${cycle.active.length + cycle.pending.length} thiên thạch`;
@@ -998,7 +1040,8 @@ export function ConstructionScene({
       observer.disconnect();
       controls.dispose();
       stageVisualRef.current = null;
-      baseColorsRef.current.clear();
+      lightsRef.current = null;
+      themeTargetsRef.current.clear();
       const materials = new Set<THREE.Material>();
       world.traverse((object) => {
         if (object instanceof THREE.Mesh || object instanceof THREE.Points) {
@@ -1018,11 +1061,17 @@ export function ConstructionScene({
   useEffect(() => {
     const stage = stageVisualRef.current;
     if (!stage) return;
-    for (const [material, original] of baseColorsRef.current)
-      material.color.set(theme === "sakura" ? SAKURA_COLORS[original] ?? `#${original}` : `#${original}`);
+    const target = theme === "sakura" ? 1 : 0;
+    themeTargetBlendRef.current = target;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      themeCurrentBlendRef.current = target;
+      for (const [material, pair] of themeTargetsRef.current) {
+        material.color.copy(target === 1 ? pair.sakura : pair.winter);
+      }
+    }
     stage.mastSnow.visible = snowEnabled;
     for (const cap of Object.values(stage.snowCaps)) cap.mesh.visible = snowEnabled;
-    if (theme === "sakura") console.assert((stage.platform.material as THREE.MeshStandardMaterial).color.getHexString() === "705676", "Sakura scene palette was not applied");
   }, [theme, snowEnabled]);
 
   return (

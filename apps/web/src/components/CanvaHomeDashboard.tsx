@@ -19,6 +19,7 @@ import {
   List,
   Loader2,
   LogOut,
+  Moon,
   Pencil,
   Plus,
   Rocket,
@@ -33,6 +34,7 @@ import {
   filterAndSortProjects,
   formatProjectDate,
   getProjectPreviewMeta,
+  type JetBTheme,
   type ProjectContentPreview,
   type ProjectSortKey,
   type TemplateKey,
@@ -53,9 +55,25 @@ export interface ProjectSummary {
   contentPreview?: ProjectContentPreview;
 }
 
+/** Crisp 5-petal cherry blossom glyph readable at 14px–16px (replaces busy Lucide Flower2 at small sizes). */
+function SakuraFlowerIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+      className={className}
+    >
+      <path d="M12 2.2c1.25 0 2.6 1.55 2.6 3.55 0 1.48-.88 2.95-2.05 3.85-.34.26-.76.26-1.1 0C10.28 8.7 9.4 7.23 9.4 5.75 9.4 3.75 10.75 2.2 12 2.2Zm8.95 6.45c.38 1.18-.65 2.95-2.55 3.57-1.42.46-3.08.1-4.3-.72-.35-.24-.48-.64-.35-1.05.48-1.4 1.58-2.67 3-3.13 1.9-.62 3.82.15 4.2 1.33Zm-3.42 10.5c-1.02.74-3.02.31-4.2-1.31-.88-1.2-1.04-2.9-.62-4.32.12-.4.46-.65.88-.65 1.48 0 3.04.64 3.92 1.85 1.18 1.62 1.03 3.69.02 4.43Zm-11.06 0c-1.01-.74-1.16-2.81.02-4.43.88-1.21 2.44-1.85 3.92-1.85.42 0 .76.25.88.65.42 1.42.26 3.12-.62 4.32-1.18 1.62-3.18 2.05-4.2 1.31Zm-3.42-10.5c.38-1.18 2.3-1.95 4.2-1.33 1.42.46 2.52 1.73 3 3.13.13.41 0 .81-.35 1.05-1.22.82-2.88 1.18-4.3.72-1.9-.62-2.93-2.39-2.55-3.57Z" />
+      <circle cx="12" cy="12" r="2.05" fill="currentColor" opacity="0.55" />
+    </svg>
+  );
+}
+
 interface CanvaHomeDashboardProps {
   user: AuthUser;
   initialProjects: ProjectSummary[];
+  initialTheme?: JetBTheme;
 }
 
 type DashboardTab = "home" | "projects" | "templates";
@@ -101,7 +119,9 @@ const TEMPLATE_VISUALS: Record<
   Exclude<TemplateKey, "blank">,
   {
     imageSrc: string;
+    sakuraImageSrc: string;
     fallbackClass: string;
+    sakuraFallbackClass: string;
     previewTitle: string;
     previewCaption: string;
     ctaLabel: string;
@@ -109,39 +129,53 @@ const TEMPLATE_VISUALS: Record<
 > = {
   landing: {
     imageSrc: "/images/jetb/template-landing.webp",
+    sakuraImageSrc: "/images/jetb/template-landing-sakura.webp",
     fallbackClass: "from-[#121e44] via-[#1c2f68] to-[#0c1633]",
+    sakuraFallbackClass: "from-[#fff7fa] via-[#fcebf3] to-[#f8dfec]",
     previewTitle: "Ra mắt sản phẩm mới",
     previewCaption: "Hero nổi bật & biểu mẫu đăng ký",
     ctaLabel: "Bắt đầu ngay",
   },
   portfolio: {
     imageSrc: "/images/jetb/template-portfolio.webp",
+    sakuraImageSrc: "/images/jetb/template-portfolio-sakura.webp",
     fallbackClass: "from-[#14253a] via-[#1b3450] to-[#0e1b2c]",
+    sakuraFallbackClass: "from-[#fcf6fa] via-[#f5ebf3] to-[#eee4f1]",
     previewTitle: "Portfolio sáng tạo",
     previewCaption: "Giới thiệu & dự án nổi bật",
     ctaLabel: "Xem dự án",
   },
   business: {
     imageSrc: "/images/jetb/template-business.webp",
+    sakuraImageSrc: "/images/jetb/template-business-sakura.webp",
     fallbackClass: "from-[#0e223d] via-[#183960] to-[#0a1a30]",
+    sakuraFallbackClass: "from-[#fcf6fa] via-[#f4ebf5] to-[#ece5f3]",
     previewTitle: "Giải pháp doanh nghiệp",
     previewCaption: "Dịch vụ cốt lõi & nhận báo giá",
     ctaLabel: "Nhận tư vấn",
   },
 };
 
-function TemplateThumbnail({ templateKey }: { templateKey: TemplateKey }) {
+function TemplateThumbnail({
+  templateKey,
+  theme,
+}: {
+  templateKey: TemplateKey;
+  theme: JetBTheme;
+}) {
+  const isSakura = theme === "sakura";
+
   if (templateKey === "blank") {
     return (
       <div
         aria-hidden="true"
-        className="flex aspect-[16/9] w-full items-center justify-center rounded-xl border border-dashed border-sky-200/28 bg-[#091b30]/85 p-3"
+        className="flex aspect-[16/9] w-full items-center justify-center rounded-xl border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-thumb-blank-bg)] p-3 transition-colors duration-300"
       >
-        <div className="flex flex-col items-center gap-1.5 text-[#9ab4d0]">
-          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-sky-200/22 bg-[#102642]">
-            <Plus className="h-4 w-4 text-sky-100" />
+        <div className="flex flex-col items-center gap-1.5 text-[var(--jetb-text-muted)]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--jetb-border)] bg-[var(--jetb-surface-hover)]">
+            <Plus className="h-4 w-4 text-[var(--jetb-accent-ink)]" />
           </span>
-          <span className="text-[11px] font-medium text-[#b5cde6]">
+          <span className="text-[11px] font-medium text-[var(--jetb-text-secondary)]">
             Canvas trống tự do
           </span>
         </div>
@@ -154,21 +188,24 @@ function TemplateThumbnail({ templateKey }: { templateKey: TemplateKey }) {
   return (
     <div
       aria-hidden="true"
-      className={`relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-sky-200/20 bg-gradient-to-br ${visual.fallbackClass}`}
+      className={`relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-[var(--jetb-border)] bg-gradient-to-br ${
+        isSakura ? visual.sakuraFallbackClass : visual.fallbackClass
+      }`}
     >
       <Image
-        src={visual.imageSrc}
+        src={isSakura ? visual.sakuraImageSrc : visual.imageSrc}
         alt=""
         fill
         sizes="(min-width: 1280px) 340px, (min-width: 640px) 46vw, 92vw"
         className="object-cover object-center transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transform-none"
       />
-      {/* Left readability scrim so real HTML preview typography stays razor-sharp */}
+      {/* Left readability scrim so real HTML preview typography stays razor-sharp in both themes */}
       <div
         className="absolute inset-0"
         style={{
-          backgroundImage:
-            "linear-gradient(92deg, rgba(8,19,37,0.88) 0%, rgba(8,19,37,0.68) 46%, rgba(8,19,37,0.12) 82%, rgba(8,19,37,0.06) 100%)",
+          backgroundImage: isSakura
+            ? "linear-gradient(92deg, rgba(255,249,252,0.92) 0%, rgba(255,249,252,0.72) 44%, rgba(255,249,252,0.08) 80%, rgba(255,249,252,0) 100%)"
+            : "linear-gradient(92deg, rgba(8,19,37,0.88) 0%, rgba(8,19,37,0.68) 46%, rgba(8,19,37,0.12) 82%, rgba(8,19,37,0.06) 100%)",
         }}
       />
 
@@ -176,26 +213,54 @@ function TemplateThumbnail({ templateKey }: { templateKey: TemplateKey }) {
       <div className="relative z-10 flex h-full flex-col justify-between p-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1">
-            <span className="h-1.5 w-1.5 rounded-full bg-white/55" />
-            <span className="h-1.5 w-1.5 rounded-full bg-white/35" />
-            <span className="h-1.5 w-1.5 rounded-full bg-white/25" />
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                isSakura ? "bg-[#a97f96]/75" : "bg-white/55"
+              }`}
+            />
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                isSakura ? "bg-[#a97f96]/50" : "bg-white/35"
+              }`}
+            />
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                isSakura ? "bg-[#a97f96]/35" : "bg-white/25"
+              }`}
+            />
           </div>
-          <div className="flex gap-1.5">
-            <span className="h-1 w-4 rounded-full bg-white/35" />
-            <span className="h-1 w-4 rounded-full bg-white/35" />
-            <span className="h-1 w-4 rounded-full bg-white/25" />
-          </div>
+          {!isSakura && (
+            <div className="flex gap-1.5">
+              <span className="h-1 w-4 rounded-full bg-white/35" />
+              <span className="h-1 w-4 rounded-full bg-white/35" />
+              <span className="h-1 w-4 rounded-full bg-white/25" />
+            </div>
+          )}
         </div>
 
-        <div className="max-w-[66%] space-y-1.5">
-          <div className="text-[12px] font-bold leading-snug text-white drop-shadow-xs">
+        <div className="max-w-[76%] space-y-1">
+          <div
+            className={`truncate text-[12px] font-bold leading-snug ${
+              isSakura ? "text-[#2e1730]" : "text-white drop-shadow-xs"
+            }`}
+          >
             {visual.previewTitle}
           </div>
-          <div className="text-[9.5px] leading-tight text-sky-100/80">
+          <div
+            className={`line-clamp-1 text-[9.5px] leading-tight ${
+              isSakura ? "text-[#684e66]" : "text-sky-100/80"
+            }`}
+          >
             {visual.previewCaption}
           </div>
-          <div className="pt-0.5">
-            <span className="inline-flex items-center rounded-full bg-[#366df5] px-2.5 py-0.5 text-[9px] font-semibold text-white shadow-xs">
+          <div className="pt-1">
+            <span
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[9px] font-semibold ${
+                isSakura
+                  ? "bg-[#f0dce5] text-[#6d4559]"
+                  : "bg-[#366df5] text-white shadow-xs"
+              }`}
+            >
               {visual.ctaLabel}
             </span>
           </div>
@@ -215,17 +280,99 @@ const BLOCK_TYPE_LABELS: Record<string, string> = {
 
 function ProjectThumbnail({
   project,
+  theme,
 }: {
   project: ProjectSummary;
+  theme: JetBTheme;
 }) {
-  const meta = getProjectPreviewMeta(`${project.id}:${project.name}`);
+  const isSakura = theme === "sakura";
+  const meta = getProjectPreviewMeta(`${project.id}:${project.name}`, theme);
   const preview = project.contentPreview;
   const hasRealContent = Boolean(preview && preview.sectionCount > 0);
+
+  /* Sakura light mode uses a single clean flat surface (no nested bordered card or harsh horizontal divider) */
+  if (isSakura) {
+    return (
+      <div
+        aria-hidden="true"
+        className="relative flex aspect-[16/9] w-full flex-col justify-between overflow-hidden px-3.5 pt-3 pb-2 transition-colors duration-300"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#b0869c]/75" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#b0869c]/50" />
+            <span className="h-1.5 w-1.5 rounded-full bg-[#b0869c]/35" />
+          </div>
+          <span className="max-w-[70%] truncate rounded-full bg-[#f5e8ef] px-2.5 py-0.5 text-[10px] font-medium text-[#75596c]">
+            /{project.slug}
+          </span>
+        </div>
+
+        {hasRealContent && preview ? (
+          <>
+            <div className="my-auto space-y-1 py-1.5">
+              <div className="line-clamp-1 text-[13px] font-bold leading-snug text-[#2e1730]">
+                {preview.headline ?? project.name}
+              </div>
+              {preview.subheadline && (
+                <p className="line-clamp-2 text-[10.5px] leading-relaxed text-[#6b5268]">
+                  {preview.subheadline}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-1">
+              {preview.ctaText ? (
+                <span
+                  className="max-w-[54%] truncate rounded-full px-2.5 py-0.5 text-[9.5px] font-semibold"
+                  style={{
+                    backgroundImage: `linear-gradient(90deg, ${meta.accentFrom}, ${meta.accentTo})`,
+                    color: meta.chipColor,
+                  }}
+                >
+                  {preview.ctaText}
+                </span>
+              ) : (
+                <span className="h-2 w-12 rounded-full bg-[var(--jetb-border)]" />
+              )}
+
+              <div className="flex items-center gap-1">
+                {preview.blockTypes.slice(0, 2).map((bt, idx) => (
+                  <span
+                    key={`${bt}-${idx}`}
+                    className="rounded-md bg-[#f5e9f0] px-1.5 py-0.5 text-[9px] font-medium text-[#72576b]"
+                  >
+                    {BLOCK_TYPE_LABELS[bt] ?? bt}
+                  </span>
+                ))}
+                {preview.sectionCount > 2 && (
+                  <span className="text-[9px] font-semibold text-[#7b5f73]">
+                    +{preview.sectionCount - 2}
+                  </span>
+                )}
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="my-2 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-thumb-blank-bg)] px-3 text-center">
+            <span className="text-[11px] font-semibold text-[var(--jetb-text)]">
+              {preview ? "Trang trống" : project.name}
+            </span>
+            <span className="mt-0.5 text-[9.5px] text-[var(--jetb-text-muted)]">
+              {preview
+                ? "Chưa có khối nội dung — mở Editor để thiết kế"
+                : "Mở Editor để xem & chỉnh sửa"}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
       aria-hidden="true"
-      className="relative aspect-[16/9] w-full overflow-hidden border-b border-[var(--jetb-border)] bg-[#0a192e]"
+      className="relative aspect-[16/9] w-full overflow-hidden border-b border-[var(--jetb-border)] bg-[var(--jetb-thumb-bg)] transition-colors duration-300"
       style={{
         backgroundImage: `radial-gradient(ellipse 85% 75% at 88% 12%, ${meta.surfaceTint}, transparent 72%)`,
       }}
@@ -238,20 +385,20 @@ function ProjectThumbnail({
             <span className="h-1.5 w-1.5 rounded-full bg-slate-400/50" />
             <span className="h-1.5 w-1.5 rounded-full bg-slate-400/35" />
           </div>
-          <span className="max-w-[68%] truncate rounded-full border border-sky-200/15 bg-[#071426]/85 px-2 py-0.5 text-[10px] font-medium text-[#9cb6d4]">
+          <span className="max-w-[68%] truncate rounded-full border border-[var(--jetb-border)] bg-[var(--jetb-thumb-slug-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--jetb-text-muted)]">
             /{project.slug}
           </span>
         </div>
 
         {/* Truthful miniature preview rendered from real saved Puck document content */}
         {hasRealContent && preview ? (
-          <div className="mt-2 flex flex-1 flex-col justify-between overflow-hidden rounded-lg border border-sky-200/18 bg-[#0e2139]/95 p-2.5 shadow-sm transition-transform duration-200 group-hover:scale-[1.015] motion-reduce:transform-none">
+          <div className="mt-2 flex flex-1 flex-col justify-between overflow-hidden rounded-lg border border-[var(--jetb-border)] bg-[var(--jetb-thumb-card-bg)] p-2.5 shadow-sm transition-transform duration-200 group-hover:scale-[1.015] motion-reduce:transform-none">
             <div className="space-y-1">
-              <div className="line-clamp-1 text-[11.5px] font-bold leading-snug text-white">
+              <div className="line-clamp-1 text-[11.5px] font-bold leading-snug text-[var(--jetb-text-heading)]">
                 {preview.headline ?? project.name}
               </div>
               {preview.subheadline && (
-                <p className="line-clamp-2 text-[9.5px] leading-relaxed text-[#a8c2de]">
+                <p className="line-clamp-2 text-[9.5px] leading-relaxed text-[var(--jetb-text-secondary)]">
                   {preview.subheadline}
                 </p>
               )}
@@ -268,20 +415,20 @@ function ProjectThumbnail({
                   {preview.ctaText}
                 </span>
               ) : (
-                <span className="h-2 w-12 rounded-full bg-sky-200/20" />
+                <span className="h-2 w-12 rounded-full bg-[var(--jetb-border)]" />
               )}
 
               <div className="flex items-center gap-1">
                 {preview.blockTypes.slice(0, 2).map((bt, idx) => (
                   <span
                     key={`${bt}-${idx}`}
-                    className="rounded border border-sky-200/15 bg-[#081628]/85 px-1.5 py-0.5 text-[8.5px] font-medium text-[#9eb8d6]"
+                    className="rounded border border-[var(--jetb-border)] bg-[var(--jetb-thumb-chip-bg)] px-1.5 py-0.5 text-[8.5px] font-medium text-[var(--jetb-text-muted)]"
                   >
                     {BLOCK_TYPE_LABELS[bt] ?? bt}
                   </span>
                 ))}
                 {preview.sectionCount > 2 && (
-                  <span className="text-[8.5px] font-medium text-[#8ea9c7]">
+                  <span className="text-[8.5px] font-medium text-[var(--jetb-text-muted)]">
                     +{preview.sectionCount - 2}
                   </span>
                 )}
@@ -289,11 +436,11 @@ function ProjectThumbnail({
             </div>
           </div>
         ) : (
-          <div className="mt-2 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-sky-200/22 bg-[#0b1b30]/75 px-3 text-center">
-            <span className="text-[11px] font-semibold text-slate-200">
+          <div className="mt-2 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-thumb-blank-bg)] px-3 text-center">
+            <span className="text-[11px] font-semibold text-[var(--jetb-text)]">
               {preview ? "Trang trống" : project.name}
             </span>
-            <span className="mt-0.5 text-[9.5px] text-[#8ea9c7]">
+            <span className="mt-0.5 text-[9.5px] text-[var(--jetb-text-muted)]">
               {preview
                 ? "Chưa có khối nội dung — mở Editor để thiết kế"
                 : "Mở Editor để xem & chỉnh sửa"}
@@ -308,8 +455,19 @@ function ProjectThumbnail({
 export function CanvaHomeDashboard({
   user,
   initialProjects,
+  initialTheme = "winter",
 }: CanvaHomeDashboardProps) {
   const router = useRouter();
+  const [theme, setTheme] = useState<JetBTheme>(initialTheme);
+  const [leavingTheme, setLeavingTheme] = useState<JetBTheme | null>(null);
+  const [transitionPulse, setTransitionPulse] = useState<{
+    id: number;
+    to: JetBTheme;
+  } | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
+  const transitionSeqRef = useRef(0);
+  const isSakura = theme === "sakura";
+
   const [projects, setProjects] = useState<ProjectSummary[]>(initialProjects);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<ProjectSortKey>("updated_desc");
@@ -343,6 +501,59 @@ export function CanvaHomeDashboard({
   const desktopSearchRef = useRef<HTMLInputElement | null>(null);
   const modalNameInputRef = useRef<HTMLInputElement | null>(null);
   const modalTriggerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const preloadSources =
+      theme === "winter"
+        ? [
+            "/images/jetb/login-sakura-sky.webp",
+            "/images/jetb/hero-construction-3d-sakura.webp",
+            "/images/jetb/sidebar-sakura-mountains.webp",
+          ]
+        : [
+            "/images/jetb/hero-aurora-sky.webp",
+            "/images/jetb/hero-construction-3d.webp",
+          ];
+    for (const src of preloadSources) {
+      const img = new window.Image();
+      img.decoding = "async";
+      img.src = src;
+    }
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
+
+  function selectTheme(next: JetBTheme) {
+    if (next === theme) return;
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    if (reducedMotion) {
+      setLeavingTheme(null);
+      setTransitionPulse(null);
+    } else {
+      const prev = theme;
+      transitionSeqRef.current += 1;
+      setLeavingTheme(prev);
+      setTransitionPulse({ id: transitionSeqRef.current, to: next });
+      transitionTimerRef.current = window.setTimeout(() => {
+        setLeavingTheme(null);
+        setTransitionPulse(null);
+        transitionTimerRef.current = null;
+      }, 860);
+    }
+
+    setTheme(next);
+    document.cookie = `jetb_auth_theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }
 
   const isCreating = creatingKey !== null;
   const showProjectSearch = activeTab === "home" || activeTab === "projects";
@@ -620,13 +831,18 @@ export function CanvaHomeDashboard({
       : filteredProjects;
 
   return (
-    <div className="jetb-studio-shell flex min-h-screen w-full overflow-x-clip">
-      {/* Desktop Left Sidebar with Photorealistic Snow-Capped Alpine Peaks & Borealis Backdrop */}
+    <div
+      data-theme={theme}
+      className={`jetb-studio-shell flex min-h-screen w-full overflow-x-clip${
+        transitionPulse ? " jetb-theme-switching" : ""
+      }`}
+    >
+      {/* Desktop Left Sidebar with Dual-Theme Scenic Backdrop */}
       <aside
         aria-label="Thanh điều hướng JetB Studio"
-        className="jetb-sidebar-aurora sticky top-0 hidden h-dvh self-start w-[264px] shrink-0 flex-col overflow-hidden border-r border-[#174563]/80 p-4 lg:flex xl:w-[268px]"
+        className="jetb-sidebar-aurora sticky top-0 hidden h-dvh self-start w-[264px] shrink-0 flex-col overflow-hidden border-r border-[var(--jetb-sidebar-border)] p-4 lg:flex xl:w-[268px]"
       >
-        <SidebarMountainBackdrop />
+        <SidebarMountainBackdrop theme={theme} leavingTheme={leavingTheme} />
 
         <div className="relative z-10 mb-6 px-1.5 pt-1">
           <button
@@ -634,7 +850,7 @@ export function CanvaHomeDashboard({
             onClick={() => setActiveTab("home")}
             className="rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
           >
-            <JetBBrandMark />
+            <JetBBrandMark theme={theme} />
           </button>
         </div>
 
@@ -648,21 +864,31 @@ export function CanvaHomeDashboard({
                 type="button"
                 aria-current={active ? "page" : undefined}
                 onClick={() => setActiveTab(item.key)}
+                style={
+                  active
+                    ? {
+                        background: "var(--jetb-nav-active-bg)",
+                        boxShadow: "var(--jetb-nav-active-shadow)",
+                      }
+                    : undefined
+                }
                 className={`relative flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
                   active
-                    ? "border border-[#6398f5]/65 bg-gradient-to-r from-[#2e5db8]/55 via-[#3b6ac9]/42 to-[#1d4382]/48 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_10px_24px_-12px_rgba(46,101,245,0.85)]"
-                    : "border border-transparent text-[var(--jetb-text-secondary)] hover:border-[var(--jetb-border)] hover:bg-white/[0.04] hover:text-white"
+                    ? "border border-[var(--jetb-nav-active-border)] text-[var(--jetb-nav-active-text)]"
+                    : "border border-transparent text-[var(--jetb-text-secondary)] hover:border-[var(--jetb-border)] hover:bg-[var(--jetb-ghost-hover-bg)] hover:text-[var(--jetb-text-heading)]"
                 }`}
               >
-                {active && (
+                {active && !isSakura && (
                   <span
                     aria-hidden="true"
-                    className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[#7db5ff]"
+                    className="absolute left-0 top-2.5 bottom-2.5 w-1 rounded-r-full bg-[var(--jetb-nav-active-bar)]"
                   />
                 )}
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    active ? "text-[#a9cdff]" : "text-[var(--jetb-text-muted)]"
+                    active
+                      ? "text-[var(--jetb-nav-active-icon)]"
+                      : "text-[var(--jetb-text-muted)]"
                   }`}
                 />
                 <span>{item.label}</span>
@@ -670,8 +896,12 @@ export function CanvaHomeDashboard({
                   <span
                     className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                       active
-                        ? "bg-[#4f75ff]/35 text-sky-100"
-                        : "bg-white/[0.07] text-[var(--jetb-text-muted)]"
+                        ? isSakura
+                          ? "bg-[#b82962]/14 text-[#8f2258]"
+                          : "bg-[#4f75ff]/35 text-sky-100"
+                        : isSakura
+                          ? "bg-[#f5d5e4] text-[#8c2b58]"
+                          : "bg-[var(--jetb-ghost-hover-bg)] text-[var(--jetb-text-muted)]"
                     }`}
                   >
                     {item.count}
@@ -684,12 +914,15 @@ export function CanvaHomeDashboard({
 
         {/* User profile & logout */}
         <div className="relative z-10 mt-4 pt-3">
-          <div className="flex items-center gap-3 rounded-2xl border border-[#244e78]/75 bg-[#091a30]/92 p-2.5 backdrop-blur-md">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#35b1f9] via-[#3c66ee] to-[#605ee5] text-sm font-bold text-white">
+          <div className="flex items-center gap-3 rounded-2xl border border-[var(--jetb-border)] bg-[var(--jetb-account-bg)] p-2.5 backdrop-blur-md transition-colors duration-300">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold text-white"
+              style={{ backgroundImage: "var(--jetb-avatar-gradient)" }}
+            >
               {avatarLetter}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-slate-100">
+              <div className="truncate text-sm font-semibold text-[var(--jetb-text-heading)]">
                 {user.name}
               </div>
               <div className="truncate text-xs text-[var(--jetb-text-muted)]">
@@ -702,7 +935,11 @@ export function CanvaHomeDashboard({
               disabled={isLoggingOut}
               aria-label="Đăng xuất khỏi tài khoản"
               title="Đăng xuất"
-              className="rounded-lg p-2 text-[var(--jetb-text-muted)] transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-50"
+              className={`rounded-lg p-2 transition hover:bg-[var(--jetb-ghost-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-50 ${
+                isSakura
+                  ? "text-[#9a295f] hover:text-[#7c1c4b]"
+                  : "text-[var(--jetb-text-muted)] hover:text-[var(--jetb-text-heading)]"
+              }`}
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -712,15 +949,21 @@ export function CanvaHomeDashboard({
 
       {/* Main Content Area */}
       <div className="relative flex min-w-0 flex-1 flex-col">
-        {/* Seamless multi-layered Arctic Borealis sky behind header & Hero on Home tab */}
-        {activeTab === "home" && <HeroAuroraSky />}
+        {/* Seamless dual-theme atmospheric sky behind header & Hero on Home tab */}
+        {activeTab === "home" && (
+          <HeroAuroraSky
+            theme={theme}
+            leavingTheme={leavingTheme}
+            transitionPulse={transitionPulse}
+          />
+        )}
 
         {/* Top Header */}
         <header
-          className={`sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 px-4 backdrop-blur-md sm:px-7 lg:px-8 xl:px-10 ${
+          className={`sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 px-4 backdrop-blur-md transition-colors duration-300 sm:px-7 lg:px-8 xl:px-10 ${
             activeTab === "home"
-              ? "border-b border-sky-200/[0.06] bg-[#07182a]/45"
-              : "border-b border-[var(--jetb-border)] bg-[#07182a]/88"
+              ? "border-b border-[var(--jetb-border-subtle)] bg-[var(--jetb-header-home-bg)]"
+              : "border-b border-[var(--jetb-border)] bg-[var(--jetb-header-solid-bg)]"
           }`}
         >
           {/* Mobile Brand Mark */}
@@ -730,7 +973,7 @@ export function CanvaHomeDashboard({
               onClick={() => setActiveTab("home")}
               className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
             >
-              <JetBBrandMark />
+              <JetBBrandMark theme={theme} />
             </button>
           </div>
 
@@ -749,21 +992,21 @@ export function CanvaHomeDashboard({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Tìm kiếm dự án của bạn..."
-                  className="w-full rounded-xl border border-[#2a547d]/70 bg-[#0c1f36]/80 py-2 pl-10 pr-16 text-sm text-slate-100 placeholder:text-[var(--jetb-text-muted)] transition focus:border-[var(--jetb-border-active)] focus:bg-[#102744] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                  className="w-full rounded-xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-input)] py-2 pl-10 pr-16 text-sm text-[var(--jetb-text)] placeholder:text-[var(--jetb-text-muted)] transition focus:border-[var(--jetb-border-active)] focus:bg-[var(--jetb-surface-input-focus)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                 />
                 {searchQuery ? (
                   <button
                     type="button"
                     onClick={() => setSearchQuery("")}
                     aria-label="Xóa từ khóa tìm kiếm"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--jetb-text-muted)] hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--jetb-text-muted)] hover:bg-[var(--jetb-ghost-hover-bg)] hover:text-[var(--jetb-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
                 ) : (
                   <kbd
                     aria-hidden="true"
-                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-[#2a547d]/70 bg-[#081729] px-1.5 py-0.5 text-[10px] font-medium text-[var(--jetb-text-muted)]"
+                    className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md border border-[var(--jetb-border)] bg-[var(--jetb-kbd-bg)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--jetb-text-muted)]"
                   >
                     Ctrl K
                   </kbd>
@@ -777,12 +1020,53 @@ export function CanvaHomeDashboard({
           </div>
 
           {/* Right Header Actions */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
+            {/* Dual-theme switcher synced with /login via jetb_auth_theme cookie */}
+            <div
+              className="auth-theme-switch shrink-0"
+              role="group"
+              aria-label="Chủ đề giao diện"
+            >
+              <span
+                aria-hidden="true"
+                className={`auth-theme-thumb${isSakura ? " is-sakura" : ""}`}
+              />
+              <button
+                type="button"
+                title="Đêm Bắc Cực"
+                aria-label="Chủ đề Đêm Bắc Cực"
+                aria-pressed={!isSakura}
+                onClick={() => selectTheme("winter")}
+              >
+                <Moon
+                  size={15}
+                  fill={isSakura ? "currentColor" : "none"}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                title="Hoa anh đào"
+                aria-label="Chủ đề Hoa anh đào"
+                aria-pressed={isSakura}
+                onClick={() => selectTheme("sakura")}
+              >
+                <SakuraFlowerIcon className="h-4 w-4" />
+              </button>
+            </div>
+
+            <span
+              aria-hidden="true"
+              className="hidden h-5 w-px bg-[var(--jetb-border)] lg:block"
+            />
+
             {activeTab === "projects" && (
               <button
                 type="button"
                 onClick={() => openCreateModal()}
-                className="jetb-cta-primary hidden items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:inline-flex"
+                className={`jetb-cta-primary hidden items-center gap-2 px-4 py-2 text-sm font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:inline-flex ${
+                  isSakura ? "rounded-full" : "rounded-xl"
+                }`}
               >
                 <Plus className="h-4 w-4" />
                 Tạo dự án mới
@@ -793,9 +1077,17 @@ export function CanvaHomeDashboard({
               <button
                 type="button"
                 onClick={() => openCreateModal()}
-                className="hidden items-center gap-1.5 rounded-xl border border-[#2a547d]/75 bg-[#0f233b]/80 px-3.5 py-2 text-xs font-semibold text-slate-100 transition hover:border-[var(--jetb-border-strong)] hover:bg-[#153052] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:inline-flex"
+                className={
+                  isSakura
+                    ? "jetb-cta-primary hidden items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:inline-flex"
+                    : "hidden items-center gap-1.5 rounded-xl border border-[var(--jetb-border-strong)] bg-[var(--jetb-surface-subtle)] px-3.5 py-2 text-xs font-semibold text-[var(--jetb-text-heading)] transition hover:border-[var(--jetb-border-active)] hover:bg-[var(--jetb-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:inline-flex"
+                }
               >
-                <Plus className="h-3.5 w-3.5 text-[#7db5ff]" />
+                <Plus
+                  className={`h-3.5 w-3.5 ${
+                    isSakura ? "text-white" : "text-[var(--jetb-accent-ink)]"
+                  }`}
+                />
                 Dự án mới
               </button>
             )}
@@ -804,9 +1096,9 @@ export function CanvaHomeDashboard({
             <button
               type="button"
               onClick={() => openCreateModal()}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--jetb-border)] bg-[#10243d] px-3 py-1.5 text-xs font-semibold text-slate-100 transition hover:border-[var(--jetb-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:hidden"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--jetb-text-heading)] transition hover:border-[var(--jetb-border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] lg:hidden"
             >
-              <Plus className="h-3.5 w-3.5 text-[#7db5ff]" />
+              <Plus className="h-3.5 w-3.5 text-[var(--jetb-accent-ink)]" />
               Tạo mới
             </button>
 
@@ -817,7 +1109,8 @@ export function CanvaHomeDashboard({
                 aria-expanded={showMobileAccount}
                 aria-haspopup="menu"
                 aria-label="Mở menu tài khoản"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-sky-200/30 bg-gradient-to-br from-[#35b1f9] via-[#3c66ee] to-[#605ee5] text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                style={{ backgroundImage: "var(--jetb-avatar-gradient)" }}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--jetb-border-strong)] text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
               >
                 {avatarLetter}
               </button>
@@ -831,10 +1124,10 @@ export function CanvaHomeDashboard({
                   />
                   <div
                     role="menu"
-                    className="absolute right-0 top-11 z-40 w-56 rounded-2xl border border-[var(--jetb-border-strong)] bg-[#0b1c33]/96 p-3 shadow-[0_20px_44px_-12px_rgba(2,8,22,0.92)] backdrop-blur-xl"
+                    className="absolute right-0 top-11 z-40 w-56 rounded-2xl border border-[var(--jetb-border-strong)] bg-[var(--jetb-popover-bg)] p-3 shadow-[var(--jetb-shadow-card)] backdrop-blur-xl"
                   >
                     <div className="border-b border-[var(--jetb-border)] pb-2.5">
-                      <div className="truncate text-sm font-semibold text-white">
+                      <div className="truncate text-sm font-semibold text-[var(--jetb-text-heading)]">
                         {user.name}
                       </div>
                       <div className="truncate text-xs text-[var(--jetb-text-muted)]">
@@ -846,7 +1139,7 @@ export function CanvaHomeDashboard({
                       role="menuitem"
                       disabled={isLoggingOut}
                       onClick={() => void handleLogout()}
-                      className="mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-red-200 transition hover:bg-red-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                      className="mt-2 flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold text-[var(--jetb-danger-text)] transition hover:bg-[var(--jetb-danger-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                     >
                       <LogOut className="h-4 w-4" />
                       {isLoggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
@@ -864,21 +1157,27 @@ export function CanvaHomeDashboard({
           {activeTab === "home" && (
             <section
               aria-labelledby="home-hero-heading"
-              className="relative grid items-center gap-4 pt-0.5 pb-0.5 lg:grid-cols-[1.18fr_0.82fr] lg:gap-6 xl:grid-cols-[1.22fr_0.78fr]"
+              className={`relative grid items-center gap-4 pb-0.5 lg:grid-cols-[1.18fr_0.82fr] lg:gap-6 xl:grid-cols-[1.22fr_0.78fr] ${
+                isSakura ? "pt-6 lg:pt-8" : "pt-0.5"
+              }`}
             >
               <div className="min-w-0 space-y-3">
                 <div className="space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-sm font-medium text-[#d8e7f8]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#16c2b6]" />
+                  <p className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--jetb-text-secondary)]">
+                    {isSakura ? (
+                      <SakuraFlowerIcon className="h-3.5 w-3.5 text-[var(--jetb-greeting-icon)]" />
+                    ) : (
+                      <Sparkles className="h-3.5 w-3.5 text-[var(--jetb-greeting-icon)]" />
+                    )}
                     Chào mừng trở lại, {user.name}
                   </p>
                   <h1
                     id="home-hero-heading"
-                    className="text-2xl font-bold tracking-tight text-white sm:text-[32px] sm:leading-[1.15] xl:text-[37px]"
+                    className="text-2xl font-bold tracking-tight text-[var(--jetb-text-heading)] sm:text-[32px] sm:leading-[1.15] xl:text-[37px]"
                   >
                     Bạn muốn tạo website gì hôm nay?
                   </h1>
-                  <p className="max-w-xl text-sm leading-relaxed text-[#b2c9e2] xl:text-[15px]">
+                  <p className="max-w-xl text-sm leading-relaxed text-[var(--jetb-text-secondary)] xl:text-[15px]">
                     Mô tả ngắn ý tưởng và chọn mẫu khởi đầu, JetB Studio sẽ dựng
                     khung trang để bạn chỉnh sửa kéo thả trực quan.
                   </p>
@@ -895,7 +1194,7 @@ export function CanvaHomeDashboard({
                   <div className="flex min-w-0 flex-1 items-center gap-2.5 px-3">
                     <Sparkles
                       aria-hidden="true"
-                      className="h-4 w-4 shrink-0 text-[#7db5ff]"
+                      className="h-4 w-4 shrink-0 text-[var(--jetb-accent-ink)]"
                     />
                     <input
                       id="hero-idea-input"
@@ -907,7 +1206,7 @@ export function CanvaHomeDashboard({
                         if (createError) setCreateError(null);
                       }}
                       placeholder="Ví dụ: Website quán cà phê, Portfolio cá nhân..."
-                      className="min-h-[42px] w-full bg-transparent text-sm text-white placeholder:text-[#a2bcd7] focus:outline-none"
+                      className="min-h-[42px] w-full bg-transparent text-sm text-[var(--jetb-text-heading)] placeholder:text-[var(--jetb-text-muted)] focus:outline-none"
                     />
                   </div>
                   <button
@@ -950,12 +1249,12 @@ export function CanvaHomeDashboard({
                           onClick={() => setSelectedTemplate(tpl.key)}
                           className={`inline-flex min-h-[30px] items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
                             selected
-                              ? "border-[#6398f5]/75 bg-[#2e65f5]/25 text-white"
-                              : "border-[#25496d]/75 bg-[#0c1f36]/75 text-[var(--jetb-text-secondary)] hover:border-[var(--jetb-border-strong)] hover:text-white"
+                              ? "border-[var(--jetb-border-active)] bg-[var(--jetb-accent-soft)] text-[var(--jetb-nav-active-text)]"
+                              : "border-[var(--jetb-border)] bg-[var(--jetb-surface-subtle)] text-[var(--jetb-text-secondary)] hover:border-[var(--jetb-border-strong)] hover:text-[var(--jetb-text-heading)]"
                           }`}
                         >
                           {selected && (
-                            <Check className="h-3 w-3 text-[#7db5ff]" />
+                            <Check className="h-3 w-3 text-[var(--jetb-accent-ink)]" />
                           )}
                           <span>{tpl.shortTitle}</span>
                         </button>
@@ -967,7 +1266,7 @@ export function CanvaHomeDashboard({
                 {createError && (
                   <div
                     role="alert"
-                    className="flex items-center gap-2 rounded-xl border border-red-400/35 bg-red-500/12 px-3.5 py-2 text-xs font-medium text-red-200"
+                    className="flex items-center gap-2 rounded-xl border border-[var(--jetb-danger-border)] bg-[var(--jetb-danger-bg)] px-3.5 py-2 text-xs font-medium text-[var(--jetb-danger-text)]"
                   >
                     <AlertCircle className="h-4 w-4 shrink-0" />
                     <span>{createError}</span>
@@ -975,7 +1274,7 @@ export function CanvaHomeDashboard({
                 )}
               </div>
 
-              <HeroWinterConstructionArt />
+              <HeroWinterConstructionArt theme={theme} />
             </section>
           )}
 
@@ -989,7 +1288,7 @@ export function CanvaHomeDashboard({
                 <div>
                   <h2
                     id="templates-heading"
-                    className="text-base font-bold tracking-tight text-white sm:text-lg"
+                    className="text-base font-bold tracking-tight text-[var(--jetb-text-heading)] sm:text-lg"
                   >
                     {activeTab === "templates"
                       ? "Mẫu khởi đầu"
@@ -1007,7 +1306,7 @@ export function CanvaHomeDashboard({
                   <button
                     type="button"
                     onClick={() => setActiveTab("templates")}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#60a8fa] transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--jetb-link)] transition hover:text-[var(--jetb-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                   >
                     Xem tất cả mẫu
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1018,7 +1317,7 @@ export function CanvaHomeDashboard({
               {activeTab === "templates" && createError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-xl border border-red-400/35 bg-red-500/12 px-3.5 py-2.5 text-xs font-medium text-red-200"
+                  className="flex items-center gap-2 rounded-xl border border-[var(--jetb-danger-border)] bg-[var(--jetb-danger-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--jetb-danger-text)]"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{createError}</span>
@@ -1036,8 +1335,8 @@ export function CanvaHomeDashboard({
                       key={tpl.key}
                       className={`group flex min-w-0 flex-col justify-between rounded-2xl border p-3 transition duration-200 ${
                         isSelected
-                          ? "border-[#6398f5]/75 bg-[#122843] shadow-[0_14px_30px_-16px_rgba(46,101,245,0.68)]"
-                          : "border-[#214568]/80 bg-[#0e2138]/90 hover:-translate-y-0.5 hover:border-[var(--jetb-border-strong)] hover:bg-[#132b46] motion-reduce:transform-none"
+                          ? "border-[var(--jetb-border-active)] bg-[var(--jetb-surface-card-selected)] shadow-[var(--jetb-shadow-card-selected)]"
+                          : "border-[var(--jetb-border)] bg-[var(--jetb-surface-card)] hover:-translate-y-0.5 hover:border-[var(--jetb-border-strong)] hover:bg-[var(--jetb-surface-hover)] motion-reduce:transform-none"
                       }`}
                     >
                       <button
@@ -1047,10 +1346,13 @@ export function CanvaHomeDashboard({
                         className="w-full rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                       >
                         <div className="relative">
-                          <TemplateThumbnail templateKey={tpl.key} />
+                          <TemplateThumbnail
+                            templateKey={tpl.key}
+                            theme={theme}
+                          />
                           {isSelected && (
-                            <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full border border-[#7db5ff]/60 bg-[#0b1c34]/92 px-2 py-0.5 text-[10px] font-semibold text-sky-100">
-                              <Check className="h-2.5 w-2.5 text-[#7db5ff]" />
+                            <span className="absolute right-1.5 top-1.5 z-20 inline-flex items-center gap-1 rounded-full border border-[var(--jetb-badge-border)] bg-[var(--jetb-badge-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--jetb-badge-text)]">
+                              <Check className="h-2.5 w-2.5" />
                               Đang chọn
                             </span>
                           )}
@@ -1063,11 +1365,11 @@ export function CanvaHomeDashboard({
                           onClick={() => setSelectedTemplate(tpl.key)}
                           className="flex min-w-0 flex-1 items-start gap-2 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                         >
-                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-sky-200/15 bg-[#0a182b] text-[#7db5ff]">
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[var(--jetb-border)] bg-[var(--jetb-surface-2)] text-[var(--jetb-accent-ink)]">
                             <Icon className="h-3.5 w-3.5" />
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-[13px] font-semibold text-slate-100">
+                            <span className="block truncate text-[13px] font-semibold text-[var(--jetb-text-heading)]">
                               {tpl.shortTitle}
                             </span>
                             <span className="block truncate text-[11px] text-[var(--jetb-text-muted)]">
@@ -1090,7 +1392,7 @@ export function CanvaHomeDashboard({
                           }
                           aria-label={`Tạo website từ mẫu ${tpl.title}`}
                           title="Tạo từ mẫu này"
-                          className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg bg-[#1a3457] px-2.5 py-1 text-[11px] font-semibold text-sky-100 transition hover:bg-[var(--jetb-accent)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-55"
+                          className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-lg bg-[var(--jetb-btn-secondary-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--jetb-btn-secondary-text)] transition hover:bg-[var(--jetb-btn-secondary-hover)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-55"
                         >
                           {isTemplateCreating ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1113,7 +1415,7 @@ export function CanvaHomeDashboard({
                     <div className="text-xs text-[var(--jetb-text-muted)]">
                       Mẫu đang chọn
                     </div>
-                    <div className="text-sm font-semibold text-white">
+                    <div className="text-sm font-semibold text-[var(--jetb-text-heading)]">
                       {activeTemplateMeta.title}
                     </div>
                   </div>
@@ -1138,7 +1440,7 @@ export function CanvaHomeDashboard({
                 <div>
                   <h2
                     id="projects-heading"
-                    className="text-base font-bold tracking-tight text-white sm:text-lg"
+                    className="text-base font-bold tracking-tight text-[var(--jetb-text-heading)] sm:text-lg"
                   >
                     {activeTab === "projects"
                       ? "Dự án của bạn"
@@ -1157,7 +1459,7 @@ export function CanvaHomeDashboard({
                   <button
                     type="button"
                     onClick={() => setActiveTab("projects")}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[#60a8fa] transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--jetb-link)] transition hover:text-[var(--jetb-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                   >
                     Xem tất cả dự án
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -1180,14 +1482,14 @@ export function CanvaHomeDashboard({
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="Tìm kiếm dự án của bạn..."
-                      className="min-h-[42px] w-full rounded-xl border border-[var(--jetb-border)] bg-[#0d192d] py-2 pl-10 pr-9 text-sm text-slate-100 placeholder:text-[var(--jetb-text-muted)] focus:border-[var(--jetb-border-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                      className="min-h-[42px] w-full rounded-xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-input)] py-2 pl-10 pr-9 text-sm text-[var(--jetb-text)] placeholder:text-[var(--jetb-text-muted)] focus:border-[var(--jetb-border-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                     />
                     {searchQuery && (
                       <button
                         type="button"
                         onClick={() => setSearchQuery("")}
                         aria-label="Xóa từ khóa tìm kiếm"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--jetb-text-muted)] hover:text-white"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-[var(--jetb-text-muted)] hover:text-[var(--jetb-text-heading)]"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -1209,7 +1511,7 @@ export function CanvaHomeDashboard({
                           onChange={(e) =>
                             setSortBy(e.target.value as ProjectSortKey)
                           }
-                          className="min-h-[38px] rounded-xl border border-[var(--jetb-border)] bg-[#0d1a2f] px-3 py-1.5 text-xs font-medium text-slate-100 focus:border-[var(--jetb-border-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                          className="min-h-[38px] rounded-xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-input)] px-3 py-1.5 text-xs font-medium text-[var(--jetb-text)] focus:border-[var(--jetb-border-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                         >
                           <option value="updated_desc">
                             Cập nhật gần nhất
@@ -1221,7 +1523,7 @@ export function CanvaHomeDashboard({
                       <div
                         role="group"
                         aria-label="Chế độ hiển thị danh sách dự án"
-                        className="inline-flex rounded-xl border border-[var(--jetb-border)] bg-[#0c182c] p-1"
+                        className="inline-flex rounded-xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-subtle)] p-1"
                       >
                         <button
                           type="button"
@@ -1231,7 +1533,7 @@ export function CanvaHomeDashboard({
                           className={`rounded-lg p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
                             viewMode === "grid"
                               ? "bg-[var(--jetb-accent)] text-white"
-                              : "text-[var(--jetb-text-muted)] hover:text-white"
+                              : "text-[var(--jetb-text-muted)] hover:text-[var(--jetb-text-heading)]"
                           }`}
                         >
                           <LayoutGrid className="h-4 w-4" />
@@ -1244,7 +1546,7 @@ export function CanvaHomeDashboard({
                           className={`rounded-lg p-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
                             viewMode === "list"
                               ? "bg-[var(--jetb-accent)] text-white"
-                              : "text-[var(--jetb-text-muted)] hover:text-white"
+                              : "text-[var(--jetb-text-muted)] hover:text-[var(--jetb-text-heading)]"
                           }`}
                         >
                           <List className="h-4 w-4" />
@@ -1262,8 +1564,8 @@ export function CanvaHomeDashboard({
                   aria-live="polite"
                   className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-xs font-medium ${
                     projectFeedback.type === "error"
-                      ? "border-red-400/35 bg-red-500/12 text-red-200"
-                      : "border-emerald-400/30 bg-emerald-500/12 text-emerald-200"
+                      ? "border-[var(--jetb-danger-border)] bg-[var(--jetb-danger-bg)] text-[var(--jetb-danger-text)]"
+                      : "border-[var(--jetb-success-border)] bg-[var(--jetb-success-bg)] text-[var(--jetb-success-text)]"
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -1287,15 +1589,15 @@ export function CanvaHomeDashboard({
 
               {/* Empty / No-Match States */}
               {displayedProjects.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-surface)]/70 px-6 py-12 text-center">
-                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--jetb-border)] bg-[#0b1628] text-[#7da3ff]">
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-surface-subtle)] px-6 py-12 text-center">
+                  <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-2)] text-[var(--jetb-accent-ink)]">
                     {searchQuery.trim() ? (
                       <Search className="h-5 w-5" />
                     ) : (
                       <FolderKanban className="h-5 w-5" />
                     )}
                   </div>
-                  <h3 className="text-sm font-semibold text-white">
+                  <h3 className="text-sm font-semibold text-[var(--jetb-text-heading)]">
                     {searchQuery.trim()
                       ? `Không tìm thấy dự án nào khớp với "${searchQuery.trim()}"`
                       : "Chưa có dự án website nào"}
@@ -1310,7 +1612,7 @@ export function CanvaHomeDashboard({
                       <button
                         type="button"
                         onClick={() => setSearchQuery("")}
-                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--jetb-border-strong)] bg-[#132542] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1a3258] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                        className="inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-[var(--jetb-border-strong)] bg-[var(--jetb-surface)] px-4 py-2 text-xs font-semibold text-[var(--jetb-text-heading)] transition hover:bg-[var(--jetb-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                       >
                         <X className="h-4 w-4" />
                         Xóa tìm kiếm
@@ -1336,7 +1638,7 @@ export function CanvaHomeDashboard({
                     return (
                       <div
                         key={project.id}
-                        className="flex flex-col gap-3 p-4 transition hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between"
+                        className="flex flex-col gap-3 p-4 transition hover:bg-[var(--jetb-ghost-hover-bg)] sm:flex-row sm:items-center sm:justify-between"
                       >
                         <div className="min-w-0 flex-1">
                           {editingProjectId === project.id ? (
@@ -1363,18 +1665,18 @@ export function CanvaHomeDashboard({
                                 }
                               }}
                               aria-label="Đổi tên dự án"
-                              className="w-full max-w-md rounded-lg border border-[var(--jetb-border-active)] bg-[#091324] px-2.5 py-1 text-sm font-semibold text-white focus:outline-none"
+                              className="w-full max-w-md rounded-lg border border-[var(--jetb-border-active)] bg-[var(--jetb-surface-input-focus)] px-2.5 py-1 text-sm font-semibold text-[var(--jetb-text-heading)] focus:outline-none"
                             />
                           ) : (
                             <div className="flex items-center gap-2">
                               <Link
                                 href={`/editor/${project.id}`}
-                                className="truncate text-sm font-semibold text-slate-100 hover:text-[#84abff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                className="truncate text-sm font-semibold text-[var(--jetb-text-heading)] hover:text-[var(--jetb-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                               >
                                 {project.name}
                               </Link>
                               {savingRenameId === project.id && (
-                                <span className="text-[11px] text-[#84abff]">
+                                <span className="text-[11px] text-[var(--jetb-accent-ink)]">
                                   Đang lưu...
                                 </span>
                               )}
@@ -1391,7 +1693,7 @@ export function CanvaHomeDashboard({
                         <div className="flex flex-wrap items-center gap-2">
                           {isConfirmingDelete ? (
                             <>
-                              <span className="text-xs text-red-200">
+                              <span className="text-xs text-[var(--jetb-danger-text)]">
                                 Xóa dự án này?
                               </span>
                               <button
@@ -1411,7 +1713,7 @@ export function CanvaHomeDashboard({
                                 type="button"
                                 disabled={isDeleting}
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--jetb-border)] px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10"
+                                className="inline-flex min-h-[34px] items-center rounded-lg border border-[var(--jetb-border)] px-2.5 py-1 text-xs font-medium text-[var(--jetb-text-secondary)] hover:bg-[var(--jetb-ghost-hover-bg)]"
                               >
                                 Hủy
                               </button>
@@ -1420,7 +1722,7 @@ export function CanvaHomeDashboard({
                             <>
                               <Link
                                 href={`/editor/${project.id}`}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#192f54] px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-[var(--jetb-accent)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--jetb-btn-secondary-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--jetb-btn-secondary-text)] transition hover:bg-[var(--jetb-btn-secondary-hover)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                               >
                                 Mở Editor
                                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1434,7 +1736,7 @@ export function CanvaHomeDashboard({
                                 }}
                                 aria-label={`Đổi tên dự án ${project.name}`}
                                 title="Đổi tên dự án"
-                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--jetb-border)] text-[var(--jetb-text-secondary)] transition hover:border-[var(--jetb-border-strong)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--jetb-border)] text-[var(--jetb-text-secondary)] transition hover:border-[var(--jetb-border-strong)] hover:text-[var(--jetb-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                               >
                                 <Pencil className="h-3.5 w-3.5" />
                               </button>
@@ -1443,7 +1745,7 @@ export function CanvaHomeDashboard({
                                 onClick={() => setConfirmDeleteId(project.id)}
                                 aria-label={`Xóa dự án ${project.name}`}
                                 title="Xóa dự án"
-                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--jetb-border)] text-[var(--jetb-text-muted)] transition hover:border-red-400/40 hover:bg-red-500/12 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-[var(--jetb-border)] text-[var(--jetb-text-muted)] transition hover:border-[var(--jetb-danger-border)] hover:bg-[var(--jetb-danger-bg)] hover:text-[var(--jetb-danger-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -1471,19 +1773,23 @@ export function CanvaHomeDashboard({
                     return (
                       <article
                         key={project.id}
-                        className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#214568]/80 bg-[#0e2138]/92 transition duration-200 hover:-translate-y-0.5 hover:border-[var(--jetb-border-strong)] hover:shadow-[var(--jetb-shadow-card)] motion-reduce:transform-none"
+                        className="group flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-card)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--jetb-border-strong)] hover:shadow-[var(--jetb-shadow-card)] motion-reduce:transform-none"
                       >
                         <Link
                           href={`/editor/${project.id}`}
                           aria-label={`Mở trình chỉnh sửa cho dự án ${project.name}`}
                           className="block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--jetb-focus-ring)]"
                         >
-                          <ProjectThumbnail project={project} />
+                          <ProjectThumbnail project={project} theme={theme} />
                         </Link>
 
                         <div
-                          className={`flex flex-1 flex-col justify-between ${
-                            isHomeCompact ? "gap-2.5 p-3.5" : "gap-3 p-4"
+                          className={`relative flex flex-1 flex-col justify-between ${
+                            isHomeCompact && isSakura
+                              ? "gap-1.5 px-3.5 pt-1 pb-3.5"
+                              : isHomeCompact
+                                ? "gap-2.5 p-3.5"
+                                : "gap-3 p-4"
                           }`}
                         >
                           <div className="min-w-0">
@@ -1514,7 +1820,7 @@ export function CanvaHomeDashboard({
                                   }
                                 }}
                                 aria-label="Đổi tên dự án"
-                                className="w-full rounded-lg border border-[var(--jetb-border-active)] bg-[#091324] px-2.5 py-1 text-sm font-semibold text-white focus:outline-none"
+                                className="w-full rounded-lg border border-[var(--jetb-border-active)] bg-[var(--jetb-surface-input-focus)] px-2.5 py-1 text-sm font-semibold text-[var(--jetb-text-heading)] focus:outline-none"
                               />
                             ) : (
                               <div className="flex items-center gap-1.5">
@@ -1526,7 +1832,7 @@ export function CanvaHomeDashboard({
                                     setEditingName(project.name);
                                   }}
                                   title="Bấm để đổi tên dự án"
-                                  className="group/name flex min-w-0 items-center gap-1.5 rounded-md text-left text-sm font-semibold text-slate-100 transition hover:text-[#84abff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                  className="group/name flex min-w-0 items-center gap-1.5 rounded-md text-left text-sm font-semibold text-[var(--jetb-text-heading)] transition hover:text-[var(--jetb-link)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                                 >
                                   <span className="truncate">
                                     {project.name}
@@ -1534,7 +1840,7 @@ export function CanvaHomeDashboard({
                                   <Pencil className="h-3 w-3 shrink-0 text-[var(--jetb-text-muted)] opacity-65 transition group-hover/name:opacity-100" />
                                 </button>
                                 {savingRenameId === project.id && (
-                                  <span className="shrink-0 text-[11px] text-[#84abff]">
+                                  <span className="shrink-0 text-[11px] text-[var(--jetb-accent-ink)]">
                                     Đang lưu...
                                   </span>
                                 )}
@@ -1550,8 +1856,8 @@ export function CanvaHomeDashboard({
                           </div>
 
                           {isConfirmingDelete ? (
-                            <div className="flex items-center justify-between gap-2 rounded-xl border border-red-400/35 bg-red-500/12 px-3 py-2">
-                              <span className="text-xs font-medium text-red-200">
+                            <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--jetb-danger-border)] bg-[var(--jetb-danger-bg)] px-3 py-2">
+                              <span className="text-xs font-medium text-[var(--jetb-danger-text)]">
                                 Xóa vĩnh viễn?
                               </span>
                               <div className="flex items-center gap-1.5">
@@ -1559,7 +1865,7 @@ export function CanvaHomeDashboard({
                                   type="button"
                                   disabled={isDeleting}
                                   onClick={() => setConfirmDeleteId(null)}
-                                  className="rounded-lg px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                  className="rounded-lg px-2.5 py-1 text-xs font-medium text-[var(--jetb-text-secondary)] hover:bg-[var(--jetb-ghost-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                                 >
                                   Hủy
                                 </button>
@@ -1578,11 +1884,30 @@ export function CanvaHomeDashboard({
                                 </button>
                               </div>
                             </div>
+                          ) : isHomeCompact && isSakura ? (
+                            <div className="pointer-events-none absolute right-2.5 bottom-2.5 flex items-center gap-1 rounded-xl border border-[var(--jetb-border)] bg-[var(--jetb-surface)]/95 p-1 opacity-0 shadow-sm backdrop-blur-sm transition-opacity duration-150 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100">
+                              <Link
+                                href={`/editor/${project.id}`}
+                                className="inline-flex min-h-[28px] items-center gap-1 rounded-lg bg-[var(--jetb-btn-secondary-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--jetb-btn-secondary-text)] transition hover:bg-[var(--jetb-btn-secondary-hover)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                              >
+                                Mở
+                                <ArrowUpRight className="h-3 w-3" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(project.id)}
+                                aria-label={`Xóa dự án ${project.name}`}
+                                title="Xóa dự án"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-[var(--jetb-text-muted)] transition hover:bg-[var(--jetb-danger-bg)] hover:text-[var(--jetb-danger-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           ) : (
                             <div className="flex items-center justify-between gap-2 border-t border-[var(--jetb-border)] pt-3">
                               <Link
                                 href={`/editor/${project.id}`}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[#192f54] px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-[var(--jetb-accent)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-[var(--jetb-btn-secondary-bg)] px-3 py-1.5 text-xs font-semibold text-[var(--jetb-btn-secondary-text)] transition hover:bg-[var(--jetb-btn-secondary-hover)] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                               >
                                 Mở Editor
                                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1598,7 +1923,7 @@ export function CanvaHomeDashboard({
                                   }}
                                   aria-label={`Đổi tên dự án ${project.name}`}
                                   title="Đổi tên dự án"
-                                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--jetb-text-muted)] transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--jetb-text-muted)] transition hover:bg-[var(--jetb-ghost-hover-bg)] hover:text-[var(--jetb-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
@@ -1607,7 +1932,7 @@ export function CanvaHomeDashboard({
                                   onClick={() => setConfirmDeleteId(project.id)}
                                   aria-label={`Xóa dự án ${project.name}`}
                                   title="Xóa dự án"
-                                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--jetb-text-muted)] transition hover:bg-red-500/15 hover:text-red-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                                  className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg text-[var(--jetb-text-muted)] transition hover:bg-[var(--jetb-danger-bg)] hover:text-[var(--jetb-danger-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -1624,13 +1949,13 @@ export function CanvaHomeDashboard({
                     <button
                       type="button"
                       onClick={() => openCreateModal()}
-                      className="flex min-h-[250px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--jetb-border-strong)] bg-[#0c182c]/55 p-6 text-center transition duration-200 hover:border-[var(--jetb-border-active)] hover:bg-[#11223d]/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                      className="flex min-h-[250px] flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-surface-subtle)] p-6 text-center transition duration-200 hover:border-[var(--jetb-border-active)] hover:bg-[var(--jetb-surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                     >
-                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-200/20 bg-[#152847] text-[#84abff]">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-2)] text-[var(--jetb-accent-ink)]">
                         <Plus className="h-5 w-5" />
                       </span>
                       <div>
-                        <div className="text-sm font-semibold text-white">
+                        <div className="text-sm font-semibold text-[var(--jetb-text-heading)]">
                           Tạo dự án mới
                         </div>
                         <p className="mt-1 text-xs text-[var(--jetb-text-muted)]">
@@ -1649,7 +1974,7 @@ export function CanvaHomeDashboard({
       {/* Mobile / Tablet Bottom Navigation Bar */}
       <nav
         aria-label="Điều hướng di động"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--jetb-border)] bg-[#091324]/92 px-3 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] backdrop-blur-lg lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--jetb-border)] bg-[var(--jetb-mobile-nav-bg)] px-3 pt-1.5 pb-[calc(0.4rem+env(safe-area-inset-bottom))] backdrop-blur-lg transition-colors duration-300 lg:hidden"
       >
         <div className="mx-auto grid max-w-md grid-cols-3 gap-1.5">
           {navItems.map((item) => {
@@ -1663,16 +1988,16 @@ export function CanvaHomeDashboard({
                 onClick={() => setActiveTab(item.key)}
                 className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
                   active
-                    ? "border border-[var(--jetb-border-active)] bg-[var(--jetb-accent-soft)] text-white"
-                    : "border border-transparent text-[var(--jetb-text-muted)] hover:text-slate-200"
+                    ? "border border-[var(--jetb-border-active)] bg-[var(--jetb-accent-soft)] text-[var(--jetb-nav-active-text)]"
+                    : "border border-transparent text-[var(--jetb-text-muted)] hover:text-[var(--jetb-text-heading)]"
                 }`}
               >
                 <span className="relative flex items-center justify-center">
                   <Icon
-                    className={`h-4 w-4 ${active ? "text-[#8eb2ff]" : ""}`}
+                    className={`h-4 w-4 ${active ? "text-[var(--jetb-accent-ink)]" : ""}`}
                   />
                   {typeof item.count === "number" && item.count > 0 && (
-                    <span className="ml-1 rounded-full bg-white/10 px-1.5 text-[10px] leading-4 text-sky-100">
+                    <span className="ml-1 rounded-full bg-[var(--jetb-ghost-hover-bg)] px-1.5 text-[10px] leading-4 text-[var(--jetb-text-secondary)]">
                       {item.count}
                     </span>
                   )}
@@ -1687,7 +2012,7 @@ export function CanvaHomeDashboard({
       {/* Accessible Create Project Modal */}
       {showCreateModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#030812]/75 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--jetb-modal-backdrop)] p-4 backdrop-blur-sm"
           onClick={(e) => {
             if (e.target === e.currentTarget) closeCreateModal();
           }}
@@ -1702,7 +2027,7 @@ export function CanvaHomeDashboard({
               <div>
                 <h2
                   id="create-project-modal-title"
-                  className="text-lg font-bold text-white"
+                  className="text-lg font-bold text-[var(--jetb-text-heading)]"
                 >
                   Tạo dự án website mới
                 </h2>
@@ -1716,7 +2041,7 @@ export function CanvaHomeDashboard({
                 disabled={isCreating}
                 onClick={closeCreateModal}
                 aria-label="Đóng hộp thoại tạo dự án"
-                className="rounded-lg p-1.5 text-[var(--jetb-text-muted)] transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-40"
+                className="rounded-lg p-1.5 text-[var(--jetb-text-muted)] transition hover:bg-[var(--jetb-ghost-hover-bg)] hover:text-[var(--jetb-text-heading)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-40"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1726,7 +2051,7 @@ export function CanvaHomeDashboard({
               <div>
                 <label
                   htmlFor="modal-project-name"
-                  className="mb-1.5 block text-xs font-semibold text-slate-200"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--jetb-text-secondary)]"
                 >
                   Tên website
                 </label>
@@ -1742,12 +2067,12 @@ export function CanvaHomeDashboard({
                     if (modalError) setModalError(null);
                   }}
                   placeholder="VD: Studio Chụp Ảnh, Quán Cà Phê..."
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--jetb-border-strong)] bg-[#091324] px-3.5 py-2.5 text-sm text-white placeholder:text-[var(--jetb-text-muted)] focus:border-[var(--jetb-border-active)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--jetb-border-strong)] bg-[var(--jetb-surface-input)] px-3.5 py-2.5 text-sm text-[var(--jetb-text-heading)] placeholder:text-[var(--jetb-text-muted)] focus:border-[var(--jetb-border-active)] focus:bg-[var(--jetb-surface-input-focus)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
                 />
               </div>
 
               <div>
-                <span className="mb-2 block text-xs font-semibold text-slate-200">
+                <span className="mb-2 block text-xs font-semibold text-[var(--jetb-text-secondary)]">
                   Mẫu khởi đầu
                 </span>
                 <div
@@ -1766,16 +2091,16 @@ export function CanvaHomeDashboard({
                         onClick={() => setSelectedTemplate(tpl.key)}
                         className={`flex items-start gap-2.5 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] ${
                           selected
-                            ? "border-[var(--jetb-border-active)] bg-[var(--jetb-accent-soft)] text-white"
-                            : "border-[var(--jetb-border)] bg-[#0a1527]/85 text-[var(--jetb-text-secondary)] hover:border-[var(--jetb-border-strong)]"
+                            ? "border-[var(--jetb-border-active)] bg-[var(--jetb-accent-soft)] text-[var(--jetb-nav-active-text)]"
+                            : "border-[var(--jetb-border)] bg-[var(--jetb-surface-subtle)] text-[var(--jetb-text-secondary)] hover:border-[var(--jetb-border-strong)]"
                         }`}
                       >
-                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#84abff]" />
+                        <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--jetb-accent-ink)]" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1 text-xs font-semibold">
                             <span className="truncate">{tpl.shortTitle}</span>
                             {selected && (
-                              <Check className="h-3.5 w-3.5 shrink-0 text-[#84abff]" />
+                              <Check className="h-3.5 w-3.5 shrink-0 text-[var(--jetb-accent-ink)]" />
                             )}
                           </div>
                           <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--jetb-text-muted)]">
@@ -1791,7 +2116,7 @@ export function CanvaHomeDashboard({
               {modalError && (
                 <div
                   role="alert"
-                  className="flex items-center gap-2 rounded-xl border border-red-400/35 bg-red-500/12 px-3 py-2 text-xs font-medium text-red-200"
+                  className="flex items-center gap-2 rounded-xl border border-[var(--jetb-danger-border)] bg-[var(--jetb-danger-bg)] px-3 py-2 text-xs font-medium text-[var(--jetb-danger-text)]"
                 >
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span>{modalError}</span>
@@ -1803,7 +2128,7 @@ export function CanvaHomeDashboard({
                   type="button"
                   disabled={isCreating}
                   onClick={closeCreateModal}
-                  className="min-h-[42px] rounded-xl border border-[var(--jetb-border)] px-4 py-2 text-sm font-medium text-slate-200 transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-50"
+                  className="min-h-[42px] rounded-xl border border-[var(--jetb-border)] px-4 py-2 text-sm font-medium text-[var(--jetb-text-secondary)] transition hover:bg-[var(--jetb-ghost-hover-bg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)] disabled:opacity-50"
                 >
                   Hủy
                 </button>

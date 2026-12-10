@@ -6,7 +6,7 @@ import type {
   NodeLayout,
 } from "./model.ts";
 import { assertCanvasDocument } from "./validation.ts";
-import type { Breakpoint, ResponsiveFrameOverrides } from "./responsive.ts";
+import { clearResponsiveOverride, type Breakpoint, type ResponsiveFrameOverrides } from "./responsive.ts";
 
 export class CanvasOperationError extends Error {
   constructor(message: string) {
@@ -36,6 +36,7 @@ export type CanvasOperation =
     }
   | { type: "node.rotate"; nodeId: NodeId; rotation: number }
   | { type: "node.set-responsive"; nodeId: NodeId; breakpoint: Breakpoint; patch: ResponsiveFrameOverrides }
+  | { type: "node.clear-responsive"; nodeId: NodeId; breakpoint: Breakpoint }
   | { type: "node.set-layout"; nodeId: NodeId; layout: NodeLayout }
   | { type: "node.delete"; nodeId: NodeId }
   | { type: "node.arrange"; nodeId: NodeId; placement: "front" | "back" | "forward" | "backward" }
@@ -196,6 +197,14 @@ function applyOperation(
           ...operation.patch,
         },
       };
+      break;
+    }
+    case "node.clear-responsive": {
+      const node = getNode(next, operation.nodeId);
+      if (node.locked) throw new CanvasOperationError("Cannot change a locked node's responsive override");
+      const updated = clearResponsiveOverride(node.responsive, operation.breakpoint);
+      if (updated) node.responsive = updated;
+      else delete node.responsive;
       break;
     }
     case "node.set-layout": {

@@ -32,11 +32,15 @@ test("filterAndSortProjects filters by name or slug and sorts accurately", () =>
   assert.deepEqual(searched.map((p) => p.id), ["p-2"]);
 });
 
-test("getProjectPreviewMeta is deterministic and distinguishes seeds", () => {
+test("getProjectPreviewMeta is deterministic and distinguishes seeds and themes", () => {
   const first = getProjectPreviewMeta("p-1:Beta Studio");
   const repeat = getProjectPreviewMeta("p-1:Beta Studio");
   assert.deepEqual(first, repeat);
   assert.ok(["hero", "editorial", "grid", "minimal"].includes(first.variant));
+
+  const sakura = getProjectPreviewMeta("p-1:Beta Studio", "sakura");
+  assert.equal(sakura.variant, first.variant);
+  assert.notEqual(sakura.accentFrom, first.accentFrom);
 });
 
 test("canLeaveEditorWithoutWarning blocks leave on dirty, saving, or error states", () => {

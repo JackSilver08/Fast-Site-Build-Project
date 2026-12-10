@@ -4,6 +4,8 @@ import {
   createFlowNode,
   createFreeformNode,
   assertCanvasDocument,
+  extractLayerMeta,
+  extractResponsiveOverrides,
 } from "@builder/canvas-engine";
 import type { LegacyPageData } from "@builder/canvas-engine";
 import { COMPONENT_CATALOG } from "@builder/registry";
@@ -93,17 +95,23 @@ export function legacyPageToCanvasDocument(
     const id = stableId(item, path, used);
     const props = structuredClone(item.props ?? {});
     const frame = frameFromProps(props);
+    const responsive = extractResponsiveOverrides(props);
+    const layer = extractLayerMeta(props);
     const freeform = inheritedFreeform || Boolean(frame) || hasFrameCoordinate(props);
     const node = freeform
       ? createFreeformNode({
           id,
           type: item.type,
+          name: layer.name,
           props,
           parentId,
           slotName,
           frame: frame ?? { x: 24, y: 24, width: 280, height: 120, rotation: 0, zIndex: 0 },
+          responsive,
         })
-      : createFlowNode({ id, type: item.type, props, parentId, slotName });
+      : createFlowNode({ id, type: item.type, name: layer.name, props, parentId, slotName });
+    node.visible = layer.visible;
+    node.locked = layer.locked;
     document.nodes[id] = node;
     if (parentId) document.nodes[parentId]!.childIds.push(id);
     else document.rootIds.push(id);

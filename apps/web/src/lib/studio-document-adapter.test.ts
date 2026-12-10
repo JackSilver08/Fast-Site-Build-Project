@@ -90,3 +90,24 @@ test("does not turn every child of a regular section into Freeform", () => {
   assert.equal(document.nodes.cta?.parentId, "hero");
   assert.equal(document.nodes.cta?.slotName, "extraActions");
 });
+
+test("restores responsive breakpoint overrides when reopening a page", () => {
+  const document = legacyPageToCanvasDocument({
+    content: [{
+      type: "ShapeBlock",
+      props: {
+        id: "card-1",
+        frame: { x: 100, y: 140, w: 320, h: 180, rotate: 0, zIndex: 2 },
+        responsiveFrame: {
+          tablet: { x: 40, y: 120, width: 240, height: 140 },
+          mobile: { x: 16, y: 96, width: 358, height: 120 },
+        },
+      },
+    }],
+    page: { width: 1440, height: 1140 },
+  }, { id: "resp-reload" });
+
+  assert.equal(document.page.height, 1140);
+  assert.deepEqual(document.nodes["card-1"]?.responsive?.tablet, { x: 40, y: 120, width: 240, height: 140 });
+  assert.deepEqual(document.nodes["card-1"]?.responsive?.mobile, { x: 16, y: 96, width: 358, height: 120 });
+});

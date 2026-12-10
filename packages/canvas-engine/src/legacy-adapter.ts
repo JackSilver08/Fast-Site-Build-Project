@@ -6,6 +6,7 @@ import {
   type CanvasNode,
   type FreeformFrame,
 } from "./model.ts";
+import type { Breakpoint, ResponsiveFrameOverrides, ResponsiveOverrides } from "./responsive.ts";
 
 export interface LegacyComponentData {
   type: string;
@@ -52,6 +53,39 @@ function getFrame(props: Record<string, unknown>): FreeformFrame | null {
   };
 }
 
+export function extractResponsiveOverrides(props: Record<string, unknown>): ResponsiveOverrides | undefined {
+  const raw = props.responsiveFrame;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const record = raw as Record<string, unknown>;
+  const out: ResponsiveOverrides = {};
+  for (const bp of ["desktop", "tablet", "mobile"] as Breakpoint[]) {
+    const entry = record[bp];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+    const source = entry as Record<string, unknown>;
+    const patch: ResponsiveFrameOverrides = {};
+    if (typeof source.x === "number" && Number.isFinite(source.x)) patch.x = source.x;
+    if (typeof source.y === "number" && Number.isFinite(source.y)) patch.y = source.y;
+    if (typeof source.width === "number" && Number.isFinite(source.width) && source.width > 0) patch.width = Math.max(16, source.width);
+    if (typeof source.height === "number" && Number.isFinite(source.height) && source.height > 0) patch.height = Math.max(16, source.height);
+    if (typeof source.rotation === "number" && Number.isFinite(source.rotation)) patch.rotation = source.rotation;
+    if (Object.keys(patch).length > 0) out[bp] = patch;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+export function extractLayerMeta(props: Record<string, unknown>): { name?: string; visible: boolean; locked: boolean } {
+  const raw = props.layer;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { visible: true, locked: false };
+  }
+  const layer = raw as Record<string, unknown>;
+  return {
+    ...(typeof layer.name === "string" && layer.name.trim() ? { name: layer.name } : {}),
+    visible: layer.hidden !== true,
+    locked: layer.locked === true,
+  };
+}
+
 export function legacyPuckToCanvasDocument(
   data: LegacyPageData,
   options: { id: string; title?: string; width?: number; height?: number } = { id: "legacy-page" },
@@ -72,10 +106,14 @@ export function legacyPuckToCanvasDocument(
     const id = getStableId(item, path, used);
     const props = item.props ?? {};
     const frame = getFrame(props);
+    const responsive = extractResponsiveOverrides(props);
+    const layer = extractLayerMeta(props);
     const isFreeform = freeformParent || Boolean(frame);
     const node: CanvasNode = isFreeform
-      ? createFreeformNode({ id, type: item.type, props, parentId, slotName, frame: frame ?? { x: 24, y: 24, width: 280, height: 120, rotation: 0, zIndex: 0 } })
-      : createFlowNode({ id, type: item.type, props, parentId, slotName });
+      ? createFreeformNode({ id, type: item.type, name: layer.name, props, parentId, slotName, frame: frame ?? { x: 24, y: 24, width: 280, height: 120, rotation: 0, zIndex: 0 }, responsive })
+      : createFlowNode({ id, type: item.type, name: layer.name, props, parentId, slotName });
+    node.visible = layer.visible;
+    node.locked = layer.locked;
     document.nodes[id] = node;
     if (parentId) document.nodes[parentId]!.childIds.push(id);
     else document.rootIds.push(id);
@@ -105,6 +143,25 @@ export function canvasDocumentToLegacyPuck(document: CanvasDocument): LegacyPage
         rotate: node.layout.frame.rotation,
         zIndex: node.layout.frame.zIndex,
       };
+      if (node.responsive && Object.keys(node.responsive).length > 0) {
+        props.responsiveFrame = structuredClone(node.responsive);
+      } else {
+        delete props.responsiveFrame;
+      }
+    }
+    const existingLayer = props.layer && typeof props.layer === "object" && !Array.isArray(props.layer)
+      ? { ...(props.layer as Record<string, unknown>) }
+      : null;
+    if (node.name || !node.visible || node.locked || existingLayer) {
+      const nextLayer: Record<string, unknown> = { ...(existingLayer ?? {}) };
+      if (node.name) nextLayer.name = node.name;
+      else delete nextLayer.name;
+      if (!node.visible) nextLayer.hidden = true;
+      else delete nextLayer.hidden;
+      if (node.locked) nextLayer.locked = true;
+      else delete nextLayer.locked;
+      if (Object.keys(nextLayer).length > 0) props.layer = nextLayer;
+      else delete props.layer;
     }
     props.id = props.id ?? node.id;
     const childrenBySlot = new Map<string, LegacyComponentData[]>();

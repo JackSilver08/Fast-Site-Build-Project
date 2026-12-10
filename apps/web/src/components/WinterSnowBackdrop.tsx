@@ -1563,12 +1563,12 @@ export function WinterSnowBackdrop({
       <canvas
         ref={bgCanvasRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0"
+        className="winter-snow-canvas pointer-events-none absolute inset-0 z-0"
       />
       <canvas
         ref={fgCanvasRef}
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-30"
+        className="winter-snow-canvas pointer-events-none absolute inset-0 z-30"
       />
     </>
   );
@@ -1852,7 +1852,7 @@ export function FrostedIceFrame() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 z-[2] h-full w-full"
+      className="winter-ice-frame pointer-events-none absolute inset-0 z-[2] h-full w-full"
     />
   );
 }

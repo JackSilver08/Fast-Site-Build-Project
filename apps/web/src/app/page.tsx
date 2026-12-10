@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { db, desc, documents, eq, projects } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
-import { extractProjectContentPreview } from "@/lib/studio-helpers";
+import {
+  extractProjectContentPreview,
+  type JetBTheme,
+} from "@/lib/studio-helpers";
 import {
   CanvaHomeDashboard,
   type ProjectSummary,
@@ -14,6 +18,11 @@ export default async function HomePage() {
   if (!user) {
     redirect("/login");
   }
+
+  const initialTheme: JetBTheme =
+    (await cookies()).get("jetb_auth_theme")?.value === "sakura"
+      ? "sakura"
+      : "winter";
 
   const rows = await db
     .select({
@@ -60,6 +69,10 @@ export default async function HomePage() {
   }));
 
   return (
-    <CanvaHomeDashboard user={user} initialProjects={initialProjects} />
+    <CanvaHomeDashboard
+      user={user}
+      initialProjects={initialProjects}
+      initialTheme={initialTheme}
+    />
   );
 }

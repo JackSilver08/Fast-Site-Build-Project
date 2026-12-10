@@ -90,6 +90,32 @@
 }
 .studio-v2-panel-footer button:disabled { opacity: .35; cursor: not-allowed; }
 .studio-v2-stage { position: relative; display: flex; min-width: 0; min-height: 0; flex-direction: column; }
+.studio-v2-stagebar {
+  display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 0 14px; border-bottom: 1px solid rgba(148,163,184,.16); background: #0f1e32; color: #cbd5e1;
+}
+.studio-v2-breakpoints {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px;
+  border: 1px solid rgba(148,163,184,.18); border-radius: 9px; background: #091324;
+}
+.studio-v2-breakpoints button {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 6px;
+  color: #94a3b8; font-size: 11px; font-weight: 600;
+}
+.studio-v2-breakpoints button small { opacity: .7; font-size: 10px; font-weight: 500; }
+.studio-v2-breakpoints button:hover { color: #fff; background: rgba(148,163,184,.12); }
+.studio-v2-breakpoints button.is-active { background: #4f75ff; color: #fff; }
+.studio-v2-stagebar-meta { font-size: 11px; color: #94a3b8; font-variant-numeric: tabular-nums; }
+.studio-v2-responsive-note {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 9px;
+  border: 1px solid rgba(79,117,255,.35); border-radius: 8px; background: rgba(79,117,255,.12);
+  color: #dbe7ff; font-size: 10px;
+}
+.studio-v2-responsive-note button {
+  border: 1px solid rgba(148,163,184,.35); border-radius: 6px; padding: 3px 7px;
+  background: rgba(15,23,42,.55); color: #e2e8f0; font-size: 10px; font-weight: 600;
+}
+.studio-v2-responsive-note button:hover { border-color: #4f75ff; color: #fff; }
 .studio-v2-viewport {
   position: relative; flex: 1; min-height: 0; overflow: auto; padding: 44px;
   background:

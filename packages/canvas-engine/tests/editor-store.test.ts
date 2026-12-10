@@ -209,3 +209,46 @@ test("AI commit promotes an insert preview instead of replaying it", () => {
   store.undo();
   assert.equal(store.document.nodes["ai-shape"], undefined);
 });
+
+test("breakpoint drag and resize clamp within Body bounds and write responsive overrides", () => {
+  const store = new EditorStore(documentFixture());
+  const controller = new InteractionController(store);
+  const viewport = { zoom: 1, panX: 0, panY: 0 };
+
+  controller.pointerDown("shape", { x: 20, y: 100 }, viewport, {
+    breakpoint: "mobile",
+    initialFrame: { x: 16, y: 90, width: 100, height: 80, rotation: 0, zIndex: 1 },
+    minX: 0,
+    maxX: 390,
+    minY: 76,
+    maxY: 400,
+  });
+  // Attempt to drag above Mobile Header (minY=76)
+  controller.pointerMove({ x: 40, y: 10 }, viewport);
+  controller.pointerUp();
+
+  const node = store.document.nodes.shape!;
+  assert.equal(node.layout.mode, "freeform");
+  if (node.layout.mode === "freeform") {
+    // Desktop base frame stays untouched
+    assert.equal(node.layout.frame.x, 10);
+    assert.equal(node.layout.frame.y, 20);
+  }
+  assert.equal(node.responsive?.mobile?.y, 76);
+
+  // Attempt to resize past Body bottom (maxY=400)
+  controller.resizeStart("shape", "s", { x: 50, y: 156 }, viewport, {
+    breakpoint: "mobile",
+    initialFrame: { x: 36, y: 76, width: 100, height: 80, rotation: 0, zIndex: 1 },
+    minX: 0,
+    maxX: 390,
+    minY: 76,
+    maxY: 400,
+  });
+  controller.resizeMove({ x: 50, y: 600 }, viewport);
+  controller.resizeUp();
+
+  assert.equal(store.document.nodes.shape?.responsive?.mobile?.height, 324);
+  store.apply({ type: "node.clear-responsive", nodeId: "shape", breakpoint: "mobile" });
+  assert.equal(store.document.nodes.shape?.responsive?.mobile, undefined);
+});

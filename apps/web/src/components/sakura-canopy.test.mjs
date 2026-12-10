@@ -50,6 +50,9 @@ test("mapCoverUvToViewport centers texture cover crop accurately", () => {
 
   const shifted = mapCoverUvToViewport(0.5, 0.5, 1440, 900, -10);
   assert.equal(Math.round(shifted.x), 710);
+
+  const heroTop = mapCoverUvToViewport(0.2, 0.0, 1200, 440, 0, undefined, undefined, true);
+  assert.equal(heroTop.y, 0);
   assert.ok(SAKURA_CANOPY_SPAWN_ZONES.length >= 8);
 });
 
@@ -62,4 +65,5 @@ test("computeCanopyBufferSize caps high-DPI buffers and shader is WebGL1/2 compa
   assert.match(SAKURA_CANOPY_FRAGMENT_SHADER, /uniform float u_gust;/);
   assert.match(SAKURA_CANOPY_FRAGMENT_SHADER, /gl_FragColor\s*=/);
   assert.doesNotMatch(SAKURA_CANOPY_FRAGMENT_SHADER, /#version 300 es/);
+  assert.doesNotMatch(SAKURA_CANOPY_FRAGMENT_SHADER, /u_mouseUv|u_mouseVel|u_parallax/);
 });

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:studio-canvas": "tsx --test src/lib/studio-document-adapter.test.ts"
+    "test:studio-canvas": "tsx --test src/lib/studio-document-adapter.test.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.0",
@@ -16,10 +17,10 @@
     "@ai-sdk/react": "^4.0.0",
     "@assistant-ui/ai-sdk": "^0.0.11",
     "@assistant-ui/react": "^0.15.38",
-    "@builder/canvas-engine": "workspace:*",
     "@aws-sdk/client-s3": "^3.1182.0",
     "@aws-sdk/s3-request-presigner": "^3.1182.0",
     "@builder/ai-core": "workspace:*",
+    "@builder/canvas-engine": "workspace:*",
     "@builder/db": "workspace:*",
     "@builder/document-engine": "workspace:*",
     "@builder/registry": "workspace:*",
@@ -37,13 +38,14 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.0.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.187.0",
     "tailwindcss": "^4.0.0",
-    "typescript": "^5.7.3",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.3"
   }
 }

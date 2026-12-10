@@ -22,8 +22,7 @@ import { FrostedIceFrame, WinterSnowBackdrop } from "./WinterSnowBackdrop";
 import { ConstructionScene } from "./ConstructionScene";
 import { OrbitFeatureBadges } from "./OrbitFeatureBadges";
 import { JetBBrandMark } from "./JetBBrandMark";
-import { SakuraCanopyCanvas } from "./SakuraCanopyCanvas";
-import { SakuraPetalCanvas } from "./SakuraPetalCanvas";
+import { SakuraSceneCanvas } from "./SakuraSceneCanvas";
 
 interface AuthScreenProps {
   mode: "login" | "register";
@@ -56,7 +55,19 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
   const router = useRouter();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [theme, setTheme] = useState<"winter" | "sakura">(preview ? "sakura" : initialTheme);
+  const [leavingTheme, setLeavingTheme] = useState<"winter" | "sakura" | null>(null);
+  const [transitionPulse, setTransitionPulse] = useState<{
+    id: number;
+    to: "winter" | "sakura";
+  } | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
+  const transitionSeqRef = useRef(0);
   const isSakura = theme === "sakura";
+  const showWinter = !isSakura || leavingTheme === "winter";
+  const showSakura = isSakura || leavingTheme === "sakura";
+  const isEnteringWinter = transitionPulse?.to === "winter";
+  const isEnteringSakura = transitionPulse?.to === "sakura";
+  const [petalsEnabled, setPetalsEnabled] = useState(true);
   const hasSwitchedRef = useRef(false);
   const [activeMode, setActiveMode] = useState<"login" | "register">(mode);
   const isRegister = activeMode === "register";
@@ -99,7 +110,45 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
     );
   }
 
+  useEffect(() => {
+    // Warm sakura assets in background so Night -> Day dawn crossfade starts with zero decode delay
+    if (theme === "winter") {
+      for (const src of ["/images/jetb/login-sakura-sky.webp"]) {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+      }
+    }
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
+
   function selectTheme(next: "winter" | "sakura") {
+    if (next === theme) return;
+    if (transitionTimerRef.current !== null) {
+      window.clearTimeout(transitionTimerRef.current);
+      transitionTimerRef.current = null;
+    }
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion) {
+      setLeavingTheme(null);
+      setTransitionPulse(null);
+    } else {
+      const prev = theme;
+      transitionSeqRef.current += 1;
+      setLeavingTheme(prev);
+      setTransitionPulse({ id: transitionSeqRef.current, to: next });
+      transitionTimerRef.current = window.setTimeout(() => {
+        setLeavingTheme(null);
+        setTransitionPulse(null);
+        transitionTimerRef.current = null;
+      }, 860);
+    }
+
     setTheme(next);
     if (!preview) document.cookie = `jetb_auth_theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
@@ -180,22 +229,42 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
   return (
     <div
       ref={stageRef}
-      className={`winter-auth-stage relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#14151b] text-slate-100${isSakura ? " sakura-auth-stage" : ""}`}
+      className={`winter-auth-stage relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#0a1220] text-slate-100${isSakura ? " sakura-auth-stage" : ""}${preview ? " sakura-design-preview" : ""}${isEnteringWinter ? " auth-entering-winter" : ""}${isEnteringSakura ? " auth-entering-sakura" : ""}`}
     >
-      {/* Atmospheric dark winter sky backdrop (dynamic aurora clouds render on canvas) */}
-      {!isSakura && <div
+      {/* Persistent Night & Day Sky Layers for silky twilight crossfade (zero flash) */}
+      <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage:
-            "radial-gradient(ellipse 55% 45% at 70% 68%, rgba(22, 100, 134, 0.2), transparent 76%), radial-gradient(ellipse 48% 55% at 20% 48%, rgba(49, 72, 128, 0.14), transparent 80%), linear-gradient(180deg, #0a1220 0%, #0e1a2b 58%, #09111f 100%)",
-        }}
-      />}
+        className="auth-sky-night pointer-events-none absolute inset-0"
+      />
+      <div
+        aria-hidden="true"
+        className={`auth-sky-day pointer-events-none absolute inset-0${isSakura ? " is-active" : ""}`}
+      />
+      {transitionPulse && (
+        <div
+          key={transitionPulse.id}
+          aria-hidden="true"
+          className={`auth-twilight-wash pointer-events-none absolute inset-0 ${
+            transitionPulse.to === "sakura" ? "is-dawn" : "is-dusk"
+          }`}
+        />
+      )}
 
-      {/* Interactive Canvas 2D: stochastic aurora clouds, micro-dots, snowfall & shedding snowbanks */}
-      {!isSakura && <WinterSnowBackdrop containerRef={stageRef} enabled />}
-      {isSakura && <SakuraCanopyCanvas containerRef={stageRef} />}
-      {isSakura && <SakuraPetalCanvas containerRef={stageRef} />}
+      {/* Overlapping Winter & Sakura atmospheric scenes unmount cleanly once crossfade completes */}
+      {showWinter && <WinterSnowBackdrop containerRef={stageRef} enabled />}
+      {showSakura && (
+        <div
+          aria-hidden="true"
+          className={`auth-scene-sakura pointer-events-none absolute inset-0${isSakura ? " is-active" : ""}`}
+        >
+          <SakuraSceneCanvas
+            variant="auth"
+            petalsEnabled={!preview || petalsEnabled}
+            birdsEnabled
+            interactive
+          />
+        </div>
+      )}
 
       {/* Minimalist Top Bar (brand only; login/register switcher lives inside the card) */}
       <header className="relative z-10 mx-auto flex w-full max-w-6xl items-center justify-between px-6 pt-6 sm:px-10 xl:max-w-[1320px]">
@@ -204,17 +273,40 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
           onClick={(e) => handleModeLinkClick("login", e)}
           className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
         >
-          <JetBBrandMark />
+          <JetBBrandMark theme={theme} />
         </Link>
         <div className="auth-theme-switch" role="group" aria-label="Chủ đề giao diện">
-          <button type="button" aria-label="Chủ đề Đêm Bắc Cực" aria-pressed={!isSakura} onClick={() => selectTheme("winter")}>
-            <Moon size={16} aria-hidden="true" /><span>Đêm Bắc Cực</span>
+          <span
+            aria-hidden="true"
+            className={`auth-theme-thumb${isSakura ? " is-sakura" : ""}`}
+          />
+          <button
+            type="button"
+            title="Đêm Bắc Cực"
+            aria-label="Chủ đề Đêm Bắc Cực"
+            aria-pressed={!isSakura}
+            onClick={() => selectTheme("winter")}
+          >
+            <Moon size={16} aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Chủ đề Hoa anh đào" aria-pressed={isSakura} onClick={() => selectTheme("sakura")}>
-            <Flower2 size={16} aria-hidden="true" /><span>Hoa anh đào</span>
+          <button
+            type="button"
+            title="Hoa anh đào"
+            aria-label="Chủ đề Hoa anh đào"
+            aria-pressed={isSakura}
+            onClick={() => selectTheme("sakura")}
+          >
+            <Flower2 size={16} aria-hidden="true" />
           </button>
         </div>
       </header>
+
+      {preview && <div className="sakura-preview-tools">
+        <span>Mô phỏng · Không gửi dữ liệu</span>
+        <button type="button" aria-pressed={petalsEnabled} onClick={() => setPetalsEnabled(!petalsEnabled)}>
+          <Flower2 size={15} aria-hidden="true" />{petalsEnabled ? "Tắt cánh hoa" : "Bật cánh hoa"}
+        </button>
+      </div>}
 
       {/* Main Centered Content (preserved 2-column grid layout) */}
       <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-10 px-6 py-8 sm:px-10 lg:grid-cols-[420px_1fr] lg:gap-12 xl:max-w-[1320px] xl:grid-cols-[500px_1fr] xl:gap-16">
@@ -224,7 +316,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
           className="winter-auth-card relative mx-auto w-full max-w-[420px] overflow-hidden rounded-[26px] border p-7 sm:p-8 lg:mx-0 xl:max-w-[500px] xl:p-10"
         >
           {/* Procedural 3D cracked glacial ice border & frozen corner crust */}
-          {!isSakura && <FrostedIceFrame />}
+          {showWinter && <FrostedIceFrame />}
 
           <div className="relative z-10">
             {/* In-card sliding segmented switcher */}
@@ -265,7 +357,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
 
             <div key={activeMode} className={`mb-7 space-y-2 ${swapAnimClass}`}>
               <h1 className="text-4xl font-bold tracking-tight text-[#84abff]">
-                {isRegister ? "Đăng Kí" : "Đăng Nhập"}
+                {preview ? (isRegister ? "Ươm mầm ý tưởng." : "Chào mừng trở lại.") : isRegister ? "Đăng Kí" : "Đăng Nhập"}
               </h1>
               <p className="text-sm leading-relaxed text-[#b4c7df]">
                 {isRegister
@@ -279,6 +371,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
               <div className="flex items-center gap-3 border-b border-sky-100/30 pb-2.5 transition focus-within:border-[#78a8ff]">
                 <User className="h-5 w-5 shrink-0 text-sky-100/80" />
                 <input
+                  aria-label="Tên đăng nhập hoặc email"
                   type="text"
                   name="username"
                   autoComplete="username"
@@ -308,6 +401,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
                     <Mail className="h-5 w-5 shrink-0 text-sky-100/80" />
                     <input
                       type="email"
+                      aria-label="Email (tùy chọn)"
                       name="email"
                       autoComplete="email"
                       disabled={!isRegister}
@@ -326,6 +420,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
                 <KeyRound className="h-5 w-5 shrink-0 text-sky-100/80" />
                 <input
                   type={showPassword ? "text" : "password"}
+                  aria-label="Mật khẩu"
                   name="password"
                   autoComplete={isRegister ? "new-password" : "current-password"}
                   required
@@ -362,6 +457,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
                     <KeyRound className="h-5 w-5 shrink-0 text-sky-100/80" />
                     <input
                       type={showPassword ? "text" : "password"}
+                      aria-label="Nhập lại mật khẩu"
                       name="confirmPassword"
                       autoComplete="new-password"
                       required={isRegister}
@@ -432,6 +528,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
 
         {/* Right column: interactive construction scene */}
         <div className="relative mx-auto flex w-full max-w-[580px] items-center justify-center py-10 xl:max-w-[650px]">
+          {preview && <div className="sakura-scene-copy"><h2>Ý tưởng của bạn.<br /><em>Một mùa nở rộ.</em></h2><p>Cùng JetB xây nên không gian sáng tạo của riêng bạn.</p></div>}
           {/* Soft ambient winter backlight behind illustration */}
           <div
             aria-hidden="true"
@@ -449,6 +546,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
           <ConstructionScene snowEnabled={!isSakura} showControls={false} theme={theme} />
         </div>
       </main>
+      {preview && <footer className="sakura-preview-footer"><span>JetB Studio · Không gian cho những ý tưởng mới</span><span>Di chuột tạo gió · Chạm nền để tung hoa · Kéo xoay công trình</span></footer>}
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type RefObject } from "react";
 import {
+  HERO_CANOPY_SPAWN_ZONES,
   mapCoverUvToViewport,
   SAKURA_CANOPY_SPAWN_ZONES,
   sampleSakuraWind,
@@ -22,7 +23,19 @@ type Petal = {
   age: number;
 };
 
-export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HTMLDivElement | null> }) {
+interface SakuraPetalCanvasProps {
+  containerRef: RefObject<HTMLDivElement | null>;
+  density?: "full" | "subtle";
+  allowBurst?: boolean;
+  align?: "center" | "top";
+}
+
+export function SakuraPetalCanvas({
+  containerRef,
+  density = "full",
+  allowBurst = true,
+  align = "center",
+}: SakuraPetalCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -31,22 +44,30 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
     const ctx = canvas?.getContext("2d");
     if (!stage || !canvas || !ctx) return;
 
+    const isSubtle = density === "subtle";
+    const alignTop = align === "top";
+    const spawnZones = alignTop ? HERO_CANOPY_SPAWN_ZONES : SAKURA_CANOPY_SPAWN_ZONES;
+    const depthCounts = isSubtle ? [5, 9, 2] : [8, 15, 3];
+    const gustCap = isSubtle ? 22 : 44;
+    const gustCooldownBase = isSubtle ? 1.1 : 0.55;
+    const opacityScale = isSubtle ? 0.92 : 1;
+
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const petals: Petal[] = [];
     const pointer = { x: -1000, y: -1000, velocity: 0 };
-    let width = 0, height = 0, parallaxPx = 0, frame = 0, last = 0, gustShedCooldown = 0;
+    let width = 0, height = 0, frame = 0, last = 0, gustShedCooldown = 0;
 
     const spawnFromCanopy = (preferredDepth?: number) => {
       const candidates =
         preferredDepth === undefined
-          ? SAKURA_CANOPY_SPAWN_ZONES
-          : SAKURA_CANOPY_SPAWN_ZONES.filter((z) => z.depth === preferredDepth);
-      const pool = candidates.length > 0 ? candidates : SAKURA_CANOPY_SPAWN_ZONES;
+          ? spawnZones
+          : spawnZones.filter((z) => z.depth === preferredDepth);
+      const pool = candidates.length > 0 ? candidates : spawnZones;
       const zone = pool[Math.floor(Math.random() * pool.length)]!;
       const u = Math.max(0.01, Math.min(0.99, zone.u + (Math.random() - 0.5) * 2 * zone.radius));
       const v = Math.max(0.01, Math.min(0.95, zone.v + (Math.random() - 0.5) * 2 * zone.radius));
       return {
-        ...mapCoverUvToViewport(u, v, width, height, parallaxPx),
+        ...mapCoverUvToViewport(u, v, width, height, 0, undefined, undefined, alignTop),
         depth: zone.depth,
       };
     };
@@ -86,7 +107,7 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
       ctx.translate(p.x, p.y);
       ctx.rotate(p.angle);
       ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.cos(p.flip)));
-      ctx.globalAlpha = p.depth === 0 ? 0.48 : p.depth === 2 ? 0.38 : 0.82;
+      ctx.globalAlpha = (p.depth === 0 ? 0.48 : p.depth === 2 ? 0.38 : 0.82) * opacityScale;
       if (p.depth === 2) ctx.filter = "blur(2.5px)";
       const s = p.size;
       const fill = ctx.createLinearGradient(-s, -s, s, s);
@@ -114,7 +135,7 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
 
         // Shake loose a petal directly from the swaying blossoms when a spring wind gust swells
         gustShedCooldown = Math.max(0, gustShedCooldown - dt);
-        if (wind.gust > 0.42 && gustShedCooldown <= 0 && petals.length < 44) {
+        if (wind.gust > 0.42 && gustShedCooldown <= 0 && petals.length < gustCap) {
           const origin = spawnFromCanopy();
           const p = makePetal(origin.depth, true, false);
           p.x = origin.x;
@@ -122,7 +143,7 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
           p.vx = 28 + wind.total * 34 + Math.random() * 24;
           p.vy = 14 + Math.random() * 18;
           petals.push(p);
-          gustShedCooldown = 0.55 + Math.random() * 0.55;
+          gustShedCooldown = gustCooldownBase + Math.random() * 0.55;
         }
 
         for (let i = petals.length - 1; i >= 0; i--) {
@@ -173,15 +194,11 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
       pointer.velocity = Math.max(-130, Math.min(130, (x - pointer.x) * 4));
       pointer.x = x;
       pointer.y = event.clientY - rect.top;
-      parallaxPx = ((x / Math.max(width, 1)) - 0.5) * -14;
-      stage.style.setProperty("--sakura-parallax", `${parallaxPx}px`);
     };
     const leave = () => {
       pointer.x = -1000;
       pointer.y = -1000;
       pointer.velocity = 0;
-      parallaxPx = 0;
-      stage.style.removeProperty("--sakura-parallax");
     };
     const burst = (event: MouseEvent) => {
       if (motion.matches || (event.target instanceof Element && event.target.closest("button, input, a, form, .winter-auth-card, .construction-shell"))) return;
@@ -199,12 +216,12 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
     };
 
     resize();
-    for (const [depth, count] of [8, 15, 3].entries()) for (let i = 0; i < count; i++) petals.push(makePetal(depth));
+    for (const [depth, count] of depthCounts.entries()) for (let i = 0; i < count; i++) petals.push(makePetal(depth));
     const observer = new ResizeObserver(resize);
     observer.observe(stage);
     stage.addEventListener("pointermove", move);
     stage.addEventListener("pointerleave", leave);
-    stage.addEventListener("click", burst);
+    if (allowBurst) stage.addEventListener("click", burst);
     motion.addEventListener("change", resume);
     document.addEventListener("visibilitychange", resume);
     resume();
@@ -213,12 +230,11 @@ export function SakuraPetalCanvas({ containerRef }: { containerRef: RefObject<HT
       observer.disconnect();
       stage.removeEventListener("pointermove", move);
       stage.removeEventListener("pointerleave", leave);
-      stage.removeEventListener("click", burst);
+      if (allowBurst) stage.removeEventListener("click", burst);
       motion.removeEventListener("change", resume);
       document.removeEventListener("visibilitychange", resume);
-      stage.style.removeProperty("--sakura-parallax");
     };
-  }, [containerRef]);
+  }, [containerRef, density, allowBurst, align]);
 
   return <canvas ref={canvasRef} className="sakura-petals" aria-hidden="true" />;
 }

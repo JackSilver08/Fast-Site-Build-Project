@@ -16,6 +16,7 @@ export const FrameSchema = z.object({
   w: z.number().min(16).max(3000).optional(),
   h: z.number().min(16).max(5000).optional(),
   rotate: z.number().min(-360).max(360).optional(),
+  zIndex: z.number().optional(),
   lockRatio: z.boolean().optional(),
 });
 
@@ -349,8 +350,9 @@ export function getBoxLayoutStyle(opts: {
     }
     out.maxWidth = "none";
     out.margin = 0;
-    if (typeof zIndex === "number") {
-      out.zIndex = zIndex;
+    const resolvedZIndex = typeof zIndex === "number" ? zIndex : frame?.zIndex;
+    if (typeof resolvedZIndex === "number") {
+      out.zIndex = resolvedZIndex;
     }
   } else {
     if (typeof frame?.w === "number") {

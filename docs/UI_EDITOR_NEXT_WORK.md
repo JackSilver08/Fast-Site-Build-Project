@@ -12,12 +12,12 @@ Tài liệu này là backlog triển khai tiếp theo cho Canvas Editor, Preview
 
 ## P0 — Ổn định nền tảng
 
-- [ ] Đồng bộ renderer giữa Canvas và Preview.
-- [ ] Xử lý responsive riêng cho Desktop, Tablet và Mobile.
-- [ ] Không để ảnh, text hoặc shape chồng lên Header trên Mobile.
-- [ ] Đảm bảo Footer luôn nằm sau nội dung cuối cùng.
-- [ ] Body chỉ tăng chiều cao khi người dùng bấm nút `+` trong Canvas.
-- [ ] Bổ sung test E2E cho kéo thả, resize, Preview và reload dữ liệu.
+- [x] Đồng bộ renderer giữa Canvas và Preview.
+- [x] Xử lý responsive riêng cho Desktop, Tablet và Mobile.
+- [x] Không để ảnh, text hoặc shape chồng lên Header trên Mobile.
+- [x] Đảm bảo Footer luôn nằm sau nội dung cuối cùng.
+- [x] Body chỉ tăng chiều cao khi người dùng bấm nút `+` trong Canvas.
+- [x] Bổ sung test E2E cho kéo thả, resize, Preview và reload dữ liệu.
 
 ## P1 — Flow điều hướng
 

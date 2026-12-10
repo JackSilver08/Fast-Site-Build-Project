@@ -76,3 +76,32 @@ test("preserves an uploaded ImageBlock as a freeform node with editable corners"
     zIndex: 0,
   });
 });
+
+test("round-trips responsive breakpoint overrides and layer metadata", () => {
+  const original = legacyPuckToCanvasDocument({
+    content: [{
+      type: "ShapeBlock",
+      props: {
+        id: "hero-shape",
+        frame: { x: 120, y: 140, w: 300, h: 160, rotate: 0, zIndex: 2 },
+        responsiveFrame: {
+          tablet: { x: 40, y: 120, width: 260, height: 140 },
+          mobile: { x: 16, y: 96, width: 358, height: 120 },
+        },
+        layer: { name: "Banner card", hidden: false, locked: true },
+      },
+    }],
+    page: { width: 1440, height: 1140, background: "#ffffff" },
+  }, { id: "resp-page" });
+
+  assert.deepEqual(original.nodes["hero-shape"]?.responsive?.mobile, { x: 16, y: 96, width: 358, height: 120 });
+  assert.equal(original.nodes["hero-shape"]?.name, "Banner card");
+  assert.equal(original.nodes["hero-shape"]?.locked, true);
+
+  const legacy = canvasDocumentToLegacyPuck(original);
+  const restored = legacyPuckToCanvasDocument(legacy, { id: "resp-page" });
+  assert.deepEqual(restored.nodes["hero-shape"]?.responsive, original.nodes["hero-shape"]?.responsive);
+  assert.equal(restored.nodes["hero-shape"]?.name, "Banner card");
+  assert.equal(restored.nodes["hero-shape"]?.locked, true);
+  assert.equal(restored.page.height, 1140);
+});

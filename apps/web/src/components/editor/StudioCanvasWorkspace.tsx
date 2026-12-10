@@ -1,22 +1,26 @@
 "use client";
 
 import {
+  BREAKPOINT_WIDTHS,
   createFreeformNode,
   createFlowNode,
   EditorStore,
   InteractionController,
   canvasDocumentToLegacyPuck,
+  type Breakpoint,
   type CanvasOperation,
+  type InteractionConstraints,
   type ResizeHandle,
   type CanvasDocument,
   type NodeId,
   type LegacyPageData,
 } from "@builder/canvas-engine";
-import { PuckRender, puckConfig, FreeformParentProvider, type FlowEditorTargetOption } from "@builder/registry/puck";
+import { type FlowEditorTargetOption, type ThemeTokens } from "@builder/registry/puck";
 import type { Data } from "@puckeditor/core";
 import { legacyPageToCanvasDocument } from "@/lib/studio-document-adapter";
 import { BsIcon, type BsIconName } from "./bs-icons";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { StudioPageRenderer, type StudioPageMetrics } from "./StudioPageRenderer";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import "./studio-canvas.css";
 
 interface Bounds {
@@ -38,14 +42,6 @@ function useEditorSnapshot(store: EditorStore): Snapshot {
   const [snapshot, setSnapshot] = useState(() => store.getSnapshot());
   useEffect(() => store.subscribe(setSnapshot), [store]);
   return snapshot;
-}
-
-function renderWithCanvasContext(data: Data): ReactNode {
-  return (
-    <FreeformParentProvider value={{ isFreeformParent: false, frameId: null }}>
-      <PuckRender config={puckConfig} data={data} />
-    </FreeformParentProvider>
-  );
 }
 
 function nodeLabel(node: CanvasDocument["nodes"][string]): string {
@@ -392,6 +388,9 @@ export function StudioCanvasWorkspace({
   title,
   pages,
   targets,
+  theme,
+  breakpoint,
+  onBreakpointChange,
   legacyData,
   onDocumentChange,
 }: {
@@ -400,6 +399,9 @@ export function StudioCanvasWorkspace({
   title: string;
   pages: FlowPageOption[];
   targets: FlowEditorTargetOption[];
+  theme?: Partial<ThemeTokens>;
+  breakpoint?: Breakpoint;
+  onBreakpointChange?: (next: Breakpoint) => void;
   legacyData: LegacyPageData;
   onDocumentChange: (nextData: Data) => void;
 }) {
@@ -410,8 +412,25 @@ export function StudioCanvasWorkspace({
   ));
   const controller = useMemo(() => new InteractionController(store), [store]);
   const snapshot = useEditorSnapshot(store);
+  const [internalBreakpoint, setInternalBreakpoint] = useState<Breakpoint>("desktop");
+  const activeBreakpoint = breakpoint ?? internalBreakpoint;
+  const setActiveBreakpoint = useCallback((next: Breakpoint) => {
+    setInternalBreakpoint(next);
+    onBreakpointChange?.(next);
+  }, [onBreakpointChange]);
   const artboardRef = useRef<HTMLDivElement | null>(null);
   const renderRootRef = useRef<HTMLDivElement | null>(null);
+  const [surfaceMetrics, setSurfaceMetrics] = useState<StudioPageMetrics>(() => ({
+    viewportWidth: snapshot.document.page.width,
+    headerHeight: 0,
+    footerHeight: 0,
+    configuredBodyHeight: Math.max(240, snapshot.document.page.height),
+    bodyHeight: Math.max(240, snapshot.document.page.height),
+    bodyMinTop: 0,
+    frames: {},
+  }));
+  const metricsRef = useRef<StudioPageMetrics>(surfaceMetrics);
+  metricsRef.current = surfaceMetrics;
   const [bounds, setBounds] = useState<Record<NodeId, Bounds>>({});
   const [viewport] = useState({ zoom: 1, panX: 0, panY: 0 });
   const transientFrameRef = useRef<number | null>(null);
@@ -423,18 +442,17 @@ export function StudioCanvasWorkspace({
   const [draggedLayerId, setDraggedLayerId] = useState<NodeId | null>(null);
 
   const measureSelection = useCallback(() => {
-    const artboard = artboardRef.current;
     const root = renderRootRef.current;
-    if (!artboard || !root) return;
-    const artboardRect = artboard.getBoundingClientRect();
+    if (!root) return;
+    const surfaceRect = root.getBoundingClientRect();
     const next: Record<NodeId, Bounds> = {};
     for (const id of Object.keys(snapshot.document.nodes)) {
       const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
       if (!element) continue;
       const rect = element.getBoundingClientRect();
       next[id] = {
-        left: (rect.left - artboardRect.left) / viewport.zoom,
-        top: (rect.top - artboardRect.top) / viewport.zoom,
+        left: (rect.left - surfaceRect.left) / viewport.zoom,
+        top: (rect.top - surfaceRect.top) / viewport.zoom,
         width: rect.width / viewport.zoom,
         height: rect.height / viewport.zoom,
       };
@@ -442,74 +460,25 @@ export function StudioCanvasWorkspace({
     setBounds(next);
   }, [snapshot.document, viewport.zoom]);
 
+  const handleMetricsChange = useCallback((next: StudioPageMetrics) => {
+    metricsRef.current = next;
+    setSurfaceMetrics(next);
+  }, []);
+
   useEffect(() => {
     const root = renderRootRef.current;
     if (!root) return;
-    const nodes = snapshot.document.nodes;
-    // Remove previous Canvas annotations and styles so visibility/frame edits cannot linger.
-    root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => {
-      delete element.dataset.canvasId;
-      delete element.dataset.canvasType;
-      delete element.dataset.canvasLayout;
-      delete element.dataset.canvasParentId;
-      for (const property of ["position", "left", "top", "right", "bottom", "width", "height", "transform", "transform-origin", "z-index", "visibility", "margin-top"]) {
-        element.style.removeProperty(property);
-      }
-    });
-    for (const id of Object.keys(nodes)) {
-      const node = nodes[id]!;
-      const element = root.ownerDocument.getElementById(id);
-      if (!element || !root.contains(element)) continue;
-      element.dataset.canvasId = id;
-      element.dataset.canvasType = node.type;
-      element.dataset.canvasLayout = node.layout.mode;
-      element.dataset.canvasParentId = node.parentId ?? "";
-      if (node.layout.mode === "freeform") {
-        const frame = node.layout.frame;
-        Object.assign(element.style, {
-          position: "absolute",
-          left: `${frame.x}px`,
-          top: `${frame.y}px`,
-          width: `${frame.width}px`,
-          height: `${frame.height}px`,
-          transform: `rotate(${frame.rotation}deg)`,
-          transformOrigin: "center center",
-        });
-        element.style.setProperty("z-index", String(frame.zIndex), "important");
-        const parent = node.parentId ? root.ownerDocument.getElementById(node.parentId) : null;
-        if (parent && root.contains(parent)) {
-          parent.style.position = "relative";
-          parent.style.isolation = "isolate";
-        }
-      }
-      element.style.visibility = node.visible ? "" : "hidden";
-    }
-    const rootElements = snapshot.document.rootIds
-      .map((id) => root.ownerDocument.getElementById(id))
-      .filter((element): element is HTMLElement => Boolean(element && root.contains(element)));
-    const footerElement = rootElements.find((element) => element.dataset.canvasType === "Footer");
-    if (footerElement) {
-      // Puck wraps root items in an internal container, so flex auto margins
-      // cannot reliably reach the artboard. Anchor only the Footer to this
-      // editor artboard; it remains page-relative and never becomes viewport-fixed.
-      footerElement.style.position = "absolute";
-      footerElement.style.left = "0";
-      footerElement.style.right = "0";
-      footerElement.style.bottom = "0";
-      footerElement.style.width = "100%";
-      footerElement.style.marginTop = "0";
-    }
     const frame = requestAnimationFrame(measureSelection);
     const observer = typeof ResizeObserver !== "undefined"
       ? new ResizeObserver(measureSelection)
       : null;
-    if (artboardRef.current) observer?.observe(artboardRef.current);
+    observer?.observe(root);
     root.querySelectorAll<HTMLElement>("[data-canvas-id]").forEach((element) => observer?.observe(element));
     return () => {
       cancelAnimationFrame(frame);
       observer?.disconnect();
     };
-  }, [snapshot.document, measureSelection]);
+  }, [snapshot.document, activeBreakpoint, surfaceMetrics, measureSelection]);
 
   useEffect(() => {
     const root = artboardRef.current;
@@ -639,6 +608,59 @@ export function StudioCanvasWorkspace({
     store.apply({ type: "page.resize", height: snapshot.document.page.height + 240 });
   };
 
+  const getNodeConstraints = (node: CanvasDocument["nodes"][string]): InteractionConstraints => {
+    const metrics = metricsRef.current;
+    const initialFrame = metrics.frames[node.id]
+      ?? (node.layout.mode === "freeform" ? node.layout.frame : undefined);
+    if (node.parentId !== null) {
+      return { breakpoint: activeBreakpoint, initialFrame };
+    }
+    return {
+      breakpoint: activeBreakpoint,
+      initialFrame,
+      minX: 0,
+      maxX: metrics.viewportWidth,
+      minY: activeBreakpoint === "mobile" ? metrics.bodyMinTop : 0,
+      maxY: metrics.headerHeight + metrics.configuredBodyHeight,
+    };
+  };
+
+  const getInsertFrame = (defaultWidth: number, defaultHeight: number, defaultX = 120, defaultY = 120) => {
+    const metrics = metricsRef.current;
+    const baseWidth = snapshot.document.page.width;
+    const freeformCount = Object.values(snapshot.document.nodes).filter((n) => n.layout.mode === "freeform").length;
+    const cascadeX = (freeformCount % 5) * 32;
+    const cascadeY = (freeformCount % 5) * 44;
+    const maxBodyBottom = metrics.headerHeight + metrics.configuredBodyHeight;
+    const safeDesktopY = Math.min(
+      Math.max(metrics.headerHeight + 32, defaultY + cascadeY),
+      Math.max(metrics.headerHeight + 16, maxBodyBottom - defaultHeight),
+    );
+    const desktopFrame = {
+      x: Math.min(defaultX + cascadeX, Math.max(0, baseWidth - defaultWidth)),
+      y: safeDesktopY,
+      width: defaultWidth,
+      height: defaultHeight,
+      rotation: 0,
+      zIndex: Object.keys(snapshot.document.nodes).length + 1,
+    };
+    if (activeBreakpoint === "desktop") {
+      return { frame: desktopFrame, responsive: undefined };
+    }
+    const vw = metrics.viewportWidth;
+    const width = Math.min(defaultWidth, Math.max(80, vw - 32));
+    const height = Math.min(defaultHeight, Math.max(24, metrics.configuredBodyHeight - 24));
+    const x = Math.max(16, Math.min(Math.round((vw - width) / 2), vw - width));
+    const minY = Math.max(metrics.bodyMinTop, metrics.headerHeight + 16);
+    const y = Math.min(minY + cascadeY, Math.max(minY, maxBodyBottom - height));
+    return {
+      frame: desktopFrame,
+      responsive: {
+        [activeBreakpoint]: { x, y, width, height, rotation: 0 },
+      },
+    };
+  };
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     const nodeElement = target.closest<HTMLElement>("[data-canvas-id]");
@@ -660,7 +682,10 @@ export function StudioCanvasWorkspace({
     }
     if (node.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
-      controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, { additive });
+      controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, {
+        additive,
+        ...getNodeConstraints(node),
+      });
     } else {
       store.select(id, { additive });
     }
@@ -684,13 +709,17 @@ export function StudioCanvasWorkspace({
         if (!id || !frame || !root) return;
         const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
         if (!element) return;
+        const node = store.document.nodes[id];
+        const isRootBody = Boolean(node && node.parentId === null && node.type !== "HeaderNavbar" && node.type !== "Footer");
+        const localTop = isRootBody ? frame.y - metricsRef.current.headerHeight : frame.y;
         Object.assign(element.style, {
           left: `${frame.x}px`,
-          top: `${frame.y}px`,
+          top: `${localTop}px`,
           width: `${frame.width}px`,
           height: `${frame.height}px`,
           transform: `rotate(${frame.rotation}deg)`,
         });
+        measureSelection();
       });
     }
   };
@@ -703,22 +732,23 @@ export function StudioCanvasWorkspace({
       cancelAnimationFrame(transientFrameRef.current);
       transientFrameRef.current = null;
     }
+    requestAnimationFrame(measureSelection);
   };
 
   const handleResizeStart = (handle: ResizeHandle, event: ReactPointerEvent<HTMLElement>) => {
-    if (!selectedId || !isFreeformSelection || selectedNode?.locked) return;
+    if (!selectedId || !isFreeformSelection || !selectedNode || selectedNode.locked) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    controller.resizeStart(selectedId, handle, { x: event.clientX, y: event.clientY }, viewport);
+    controller.resizeStart(selectedId, handle, { x: event.clientX, y: event.clientY }, viewport, getNodeConstraints(selectedNode));
   };
 
   const handleRotateStart = (event: ReactPointerEvent<HTMLElement>) => {
-    if (!selectedId || !isFreeformSelection || selectedNode?.locked) return;
+    if (!selectedId || !isFreeformSelection || !selectedNode || selectedNode.locked) return;
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    controller.rotateStart(selectedId, { x: event.clientX, y: event.clientY }, viewport);
+    controller.rotateStart(selectedId, { x: event.clientX, y: event.clientY }, viewport, getNodeConstraints(selectedNode));
   };
 
   const handleInsertShape = (shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line") => {
@@ -730,6 +760,7 @@ export function StudioCanvasWorkspace({
       line: "Đường thẳng",
     } as const;
     const id = `shape-${crypto.randomUUID()}`;
+    const placement = getInsertFrame(shapeType === "line" ? 220 : 180, shapeType === "line" ? 8 : 120, 120, 120);
     store.apply({
       type: "node.insert",
       node: createFreeformNode({
@@ -740,7 +771,8 @@ export function StudioCanvasWorkspace({
           shapeType,
           visualStyle: { backgroundColor: "#4f75ff" },
         },
-        frame: { x: 120, y: 120, width: shapeType === "line" ? 220 : 180, height: shapeType === "line" ? 8 : 120, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
+        frame: placement.frame,
+        responsive: placement.responsive,
       }),
     });
     store.select(id);
@@ -749,6 +781,7 @@ export function StudioCanvasWorkspace({
   const handleInsertText = (type: "Heading" | "TextBlock", variant: "h1" | "h2" | "h3" | "p") => {
     const isHeading = type === "Heading";
     const id = `${isHeading ? "heading" : "text"}-${crypto.randomUUID()}`;
+    const placement = getInsertFrame(460, isHeading ? 72 : 110, 120, isHeading ? 120 : 220);
     store.apply({
       type: "node.insert",
       node: createFreeformNode({
@@ -758,7 +791,8 @@ export function StudioCanvasWorkspace({
         props: isHeading
           ? { text: "Tiêu đề mới", level: variant, align: "left", visualStyle: { fontSize: variant === "h1" ? 40 : variant === "h2" ? 32 : 24 } }
           : { content: "Nội dung đoạn văn mới", align: "left", visualStyle: { fontSize: 18 } },
-        frame: { x: 120, y: isHeading ? 120 : 220, width: 460, height: isHeading ? 72 : 110, rotation: 0, zIndex: Object.keys(snapshot.document.nodes).length + 1 },
+        frame: placement.frame,
+        responsive: placement.responsive,
       }),
     });
     store.select(id);
@@ -787,6 +821,7 @@ export function StudioCanvasWorkspace({
       }
 
       const id = `image-${crypto.randomUUID()}`;
+      const placement = getInsertFrame(320, 220, 120, 120);
       store.apply({
         type: "node.insert",
         node: createFreeformNode({
@@ -802,14 +837,8 @@ export function StudioCanvasWorkspace({
             focusY: 50,
             visualStyle: {},
           },
-          frame: {
-            x: 120,
-            y: 120,
-            width: 320,
-            height: 220,
-            rotation: 0,
-            zIndex: Object.keys(snapshot.document.nodes).length + 1,
-          },
+          frame: placement.frame,
+          responsive: placement.responsive,
         }),
       });
       store.select(id);
@@ -917,9 +946,46 @@ export function StudioCanvasWorkspace({
     return unsubscribe;
   }, [store]);
 
-  const legacyRenderData = canvasDocumentToLegacyPuck(snapshot.document) as unknown as Data;
   const allNodes = flattenNodes(snapshot.document);
   const selectedTextStyle = selectedNode ? asDesignProps(selectedNode.props.visualStyle) : {};
+  const selectedResolvedFrame = selectedNode?.layout.mode === "freeform"
+    ? (surfaceMetrics.frames[selectedNode.id] ?? selectedNode.layout.frame)
+    : null;
+  const updateSelectedFrameField = (key: "x" | "y" | "width" | "height" | "rotation", rawValue: number) => {
+    if (!selectedNode || selectedNode.layout.mode !== "freeform" || !Number.isFinite(rawValue)) return;
+    const current = surfaceMetrics.frames[selectedNode.id] ?? selectedNode.layout.frame;
+    const next = { ...current, [key]: rawValue };
+    next.width = Math.max(16, next.width);
+    next.height = Math.max(16, next.height);
+    if (selectedNode.parentId === null) {
+      const minY = activeBreakpoint === "mobile" ? surfaceMetrics.bodyMinTop : 0;
+      const maxY = surfaceMetrics.headerHeight + surfaceMetrics.configuredBodyHeight;
+      if (next.y < minY) next.y = minY;
+      if (next.y + next.height > maxY) {
+        if (key === "height") next.height = Math.max(16, maxY - next.y);
+        else next.y = Math.max(minY, maxY - next.height);
+      }
+    }
+    if (activeBreakpoint !== "desktop") {
+      store.apply({
+        type: "node.set-responsive",
+        nodeId: selectedNode.id,
+        breakpoint: activeBreakpoint,
+        patch: { x: next.x, y: next.y, width: next.width, height: next.height, rotation: next.rotation },
+      });
+    } else if (key === "rotation") {
+      store.apply({ type: "node.rotate", nodeId: selectedNode.id, rotation: next.rotation });
+    } else {
+      store.apply({
+        type: "node.resize",
+        nodeId: selectedNode.id,
+        frame: { x: next.x, y: next.y, width: next.width, height: next.height },
+      });
+    }
+  };
+  const bodyExtensionTop = footerBounds
+    ? footerBounds.top
+    : surfaceMetrics.headerHeight + surfaceMetrics.bodyHeight;
   const updateSelectedProps = (patch: DesignProps) => {
     if (!selectedNode) return;
     store.apply({
@@ -1049,6 +1115,31 @@ export function StudioCanvasWorkspace({
       </aside>
 
       <div className="studio-v2-stage">
+        <div className="studio-v2-stagebar" data-studio-control>
+          <div className="studio-v2-breakpoints" role="group" aria-label="Chế độ màn hình">
+            {([
+              ["desktop", "Desktop", "display", `${snapshot.document.page.width}px`],
+              ["tablet", "Tablet", "tablet", `${BREAKPOINT_WIDTHS.tablet}px`],
+              ["mobile", "Mobile", "phone", `${BREAKPOINT_WIDTHS.mobile}px`],
+            ] as const).map(([bp, label, icon, widthLabel]) => (
+              <button
+                key={bp}
+                type="button"
+                data-canvas-viewport-btn={bp}
+                aria-pressed={activeBreakpoint === bp}
+                className={activeBreakpoint === bp ? "is-active" : ""}
+                onClick={() => setActiveBreakpoint(bp)}
+              >
+                <BsIcon name={icon} className="h-3.5 w-3.5" />
+                <span>{label}</span>
+                <small>{widthLabel}</small>
+              </button>
+            ))}
+          </div>
+          <span className="studio-v2-stagebar-meta" data-body-height={surfaceMetrics.bodyHeight}>
+            Body: {Math.round(surfaceMetrics.bodyHeight)}px
+          </span>
+        </div>
         <div
           ref={artboardRef}
           className="studio-v2-viewport"
@@ -1075,94 +1166,99 @@ export function StudioCanvasWorkspace({
             }
           }}
         >
-          <div
-            ref={renderRootRef}
+          <StudioPageRenderer
+            document={snapshot.document}
+            breakpoint={activeBreakpoint}
+            mode="edit"
+            theme={theme}
             className="studio-v2-artboard"
-            style={{
-              width: snapshot.document.page.width,
-              minHeight: snapshot.document.page.height,
-              background: snapshot.document.page.background,
-            }}
-          >
-            {renderWithCanvasContext(legacyRenderData)}
-            <div className="studio-v2-selection-layer">
-              {snapshot.selectedIds.map((id) => {
-                const rect = bounds[id];
-                if (!rect) return null;
-                return (
-                  <div
-                    key={id}
-                    className={`studio-v2-selection-outline ${id === selectedId ? "is-primary" : ""}`}
-                    style={{
-                      left: rect.left,
-                      top: rect.top,
-                      width: rect.width,
-                      height: rect.height,
-                    }}
-                  />
-                );
-              })}
-              {footerBounds && (
+            surfaceRef={renderRootRef}
+            onMetricsChange={handleMetricsChange}
+            overlay={(
+              <div className="studio-v2-selection-layer">
+                {snapshot.selectedIds.map((id) => {
+                  const rect = bounds[id];
+                  if (!rect) return null;
+                  return (
+                    <div
+                      key={id}
+                      className={`studio-v2-selection-outline ${id === selectedId ? "is-primary" : ""}`}
+                      style={{
+                        left: rect.left,
+                        top: rect.top,
+                        width: rect.width,
+                        height: rect.height,
+                      }}
+                    />
+                  );
+                })}
                 <div
                   className="studio-v2-body-extension-control"
-                  style={{ top: footerBounds.top }}
+                  style={{ top: bodyExtensionTop }}
                   data-studio-control
                 >
                   <div className="studio-v2-body-extension-line" />
-                  <button type="button" onClick={extendBody} aria-label="Mở rộng vùng nội dung" title="Thêm chiều cao cho Body">
+                  <button
+                    type="button"
+                    data-extend-body-btn="true"
+                    onClick={extendBody}
+                    aria-label="Mở rộng vùng nội dung"
+                    title="Thêm chiều cao cho Body"
+                  >
                     <BsIcon name="plus" className="h-4 w-4" />
                   </button>
                 </div>
-              )}
-              {selectedBounds && isFreeformSelection && (
-                <div
-                  className="studio-v2-transform-toolbar"
-                  style={{
-                    left: selectedBounds.left,
-                    top: Math.max(0, selectedBounds.top - 38),
-                  }}
-                  data-studio-control
-                >
-                  <span> {Math.round(selectedBounds.width)} × {Math.round(selectedBounds.height)} </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (selectedId && selectedNode?.layout.mode === "freeform") {
-                        store.apply({ type: "node.rotate", nodeId: selectedId, rotation: (selectedNode.layout.frame.rotation + 15) % 360 });
-                      }
+                {selectedBounds && isFreeformSelection && (
+                  <div
+                    className="studio-v2-transform-toolbar"
+                    style={{
+                      left: selectedBounds.left,
+                      top: Math.max(0, selectedBounds.top - 38),
                     }}
-                  >↻ 15°</button>
-                </div>
-              )}
-              {selectedBounds && isFreeformSelection && (
-                <>
-                  <button
-                    type="button"
-                    aria-label="Rotate"
                     data-studio-control
-                    onPointerDown={handleRotateStart}
-                    className="studio-v2-rotate-handle"
-                    style={{ left: selectedBounds.left + selectedBounds.width / 2 - 10, top: selectedBounds.top - 34 }}
-                    title="Kéo để xoay · giữ Shift để xoay 15°"
-                  >↻</button>
-                  {(["nw", "n", "ne", "w", "e", "sw", "s", "se"] as const).map((handle) => (
+                  >
+                    <span> {Math.round(selectedBounds.width)} × {Math.round(selectedBounds.height)} </span>
                     <button
-                      key={handle}
                       type="button"
-                      aria-label={`Resize ${handle}`}
+                      onClick={() => {
+                        if (selectedId && selectedResolvedFrame) {
+                          updateSelectedFrameField("rotation", (selectedResolvedFrame.rotation + 15) % 360);
+                        }
+                      }}
+                    >↻ 15°</button>
+                  </div>
+                )}
+                {selectedBounds && isFreeformSelection && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label="Rotate"
                       data-studio-control
-                      onPointerDown={(event) => handleResizeStart(handle, event)}
-                      style={handleStyle(handle, selectedBounds)}
-                    />
-                  ))}
-                </>
-              )}
-            </div>
-          </div>
+                      onPointerDown={handleRotateStart}
+                      className="studio-v2-rotate-handle"
+                      style={{ left: selectedBounds.left + selectedBounds.width / 2 - 10, top: selectedBounds.top - 34 }}
+                      title="Kéo để xoay · giữ Shift để xoay 15°"
+                    >↻</button>
+                    {(["nw", "n", "ne", "w", "e", "sw", "s", "se"] as const).map((handle) => (
+                      <button
+                        key={handle}
+                        type="button"
+                        aria-label={`Resize ${handle}`}
+                        data-resize-handle={handle}
+                        data-studio-control
+                        onPointerDown={(event) => handleResizeStart(handle, event)}
+                        style={handleStyle(handle, selectedBounds)}
+                      />
+                    ))}
+                  </>
+                )}
+              </div>
+            )}
+          />
         </div>
         <div className="studio-v2-statusbar">
           <span>{snapshot.document.title}</span>
-          <span>{snapshot.selectedIds.length} selected</span>
+          <span>{snapshot.selectedIds.length} selected · {activeBreakpoint}</span>
           <span>Canvas Engine V2</span>
         </div>
         {layerPanelOpen && (
@@ -1379,17 +1475,33 @@ export function StudioCanvasWorkspace({
                     <small>Kéo 4 góc để thay đổi kích thước tự do.</small>
                   </div>
                 )}
+                {activeBreakpoint !== "desktop" && (
+                  <div className="studio-v2-responsive-note" data-studio-control>
+                    <span>
+                      Đang chỉnh riêng cho <strong>{activeBreakpoint === "tablet" ? "Tablet" : "Mobile"}</strong>
+                    </span>
+                    {selectedNode.responsive?.[activeBreakpoint] && (
+                      <button
+                        type="button"
+                        onClick={() => store.apply({
+                          type: "node.clear-responsive",
+                          nodeId: selectedNode.id,
+                          breakpoint: activeBreakpoint,
+                        })}
+                      >
+                        Đặt lại tự động
+                      </button>
+                    )}
+                  </div>
+                )}
                 {(["x", "y", "width", "height", "rotation"] as const).map((key) => (
                   <label key={key}>
                     {key}
                     <input
                       type="number"
-                      value={selectedNode.layout.mode === "freeform" ? selectedNode.layout.frame[key] : 0}
-                      onChange={(event) => store.apply({
-                        type: "node.resize",
-                        nodeId: selectedNode.id,
-                        frame: { [key]: Number(event.target.value) },
-                      })}
+                      aria-label={`Frame ${key}`}
+                      value={selectedResolvedFrame ? Math.round(selectedResolvedFrame[key]) : 0}
+                      onChange={(event) => updateSelectedFrameField(key, Number(event.target.value))}
                     />
                   </label>
                 ))}

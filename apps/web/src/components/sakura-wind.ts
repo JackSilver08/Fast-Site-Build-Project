@@ -40,6 +40,13 @@ export const SAKURA_CANOPY_SPAWN_ZONES: readonly CanopySpawnZone[] = [
   { u: 0.94, v: 0.72, radius: 0.04, depth: 1 },
 ];
 
+/** Extended spawn anchors matching hero-sakura-canopy.webp (includes top-center hanging bough). */
+export const HERO_CANOPY_SPAWN_ZONES: readonly CanopySpawnZone[] = [
+  ...SAKURA_CANOPY_SPAWN_ZONES.slice(0, 8),
+  { u: 0.54, v: 0.08, radius: 0.045, depth: 1 },
+  { u: 0.65, v: 0.06, radius: 0.04, depth: 0 },
+];
+
 /**
  * Deterministic organic spring-wind field shared by both the WebGL canopy shader
  * and the 2D falling-petal simulation so branches sway and petals drift together.
@@ -74,7 +81,8 @@ export function mapCoverUvToViewport(
   viewH: number,
   parallaxPx = 0,
   texW = SAKURA_TEX_WIDTH,
-  texH = SAKURA_TEX_HEIGHT
+  texH = SAKURA_TEX_HEIGHT,
+  alignTop = false
 ): { x: number; y: number } {
   const safeW = Math.max(1, viewW);
   const safeH = Math.max(1, viewH);
@@ -82,7 +90,7 @@ export function mapCoverUvToViewport(
   const drawnW = texW * scale;
   const drawnH = texH * scale;
   const offsetX = (safeW - drawnW) * 0.5 + parallaxPx;
-  const offsetY = (safeH - drawnH) * 0.5;
+  const offsetY = alignTop ? 0 : (safeH - drawnH) * 0.5;
   return {
     x: offsetX + u * drawnW,
     y: offsetY + v * drawnH,

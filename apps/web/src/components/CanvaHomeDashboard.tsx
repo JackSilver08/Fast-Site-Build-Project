@@ -257,7 +257,7 @@ function TemplateThumbnail({
 
 function ProjectThumbnail({ project }: { project: ProjectSummary; theme: JetBTheme }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [imageUrl, setImageUrl] = useState(`/api/v1/projects/${project.id}/thumbnail`);
+  const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const hasContent = Boolean(project.contentPreview?.sectionCount);
@@ -271,7 +271,11 @@ function ProjectThumbnail({ project }: { project: ProjectSummary; theme: JetBThe
       void fetch(`/api/v1/projects/${project.id}/thumbnail`, { method: "POST" })
         .then(response => {
           if (!response.ok) throw new Error();
-          if (!cancelled) { setFailed(false); setImageUrl(`/api/v1/projects/${project.id}/thumbnail?t=${Date.now()}`); }
+          if (!cancelled) {
+            setFailed(false);
+            setLoaded(false);
+            setImageUrl(`/api/v1/projects/${project.id}/thumbnail?t=${Date.now()}`);
+          }
         })
         .catch(() => { if (!cancelled) setFailed(true); });
     }, { rootMargin: "300px" });
@@ -281,7 +285,7 @@ function ProjectThumbnail({ project }: { project: ProjectSummary; theme: JetBThe
 
   return (
     <div ref={containerRef} className="relative aspect-video overflow-hidden bg-[var(--jetb-thumb-bg)]" aria-hidden="true">
-      {hasContent && <img src={imageUrl} alt="" loading="lazy" className={`h-full w-full object-cover ${loaded ? "" : "opacity-0"}`} onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} />}
+      {hasContent && imageUrl && <img src={imageUrl} alt="" loading="lazy" className={`h-full w-full object-cover ${loaded ? "" : "opacity-0"}`} onLoad={() => setLoaded(true)} onError={() => { setLoaded(false); setFailed(true); }} />}
       {!loaded && <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-[var(--jetb-text-muted)]">{!hasContent ? "Chưa có nội dung xem trước" : failed ? "Không thể tạo ảnh xem trước" : "Đang tạo ảnh xem trước…"}</div>}
     </div>
   );

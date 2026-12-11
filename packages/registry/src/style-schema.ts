@@ -33,7 +33,7 @@ export type ElementLayerMeta = z.infer<typeof LayerMetaSchema>;
 export const ElementVisualStyleSchema = z.object({
   // Typography
   fontFamily: z.string().max(80).optional(),
-  fontSize: z.number().min(10).max(120).optional(),
+  fontSize: z.number().positive().optional(),
   fontWeight: z.enum(["400", "500", "600", "700", "800"]).optional(),
   lineHeight: z.number().min(0.9).max(2.6).optional(),
   letterSpacing: z.number().min(-5).max(24).optional(),

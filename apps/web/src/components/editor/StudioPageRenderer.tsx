@@ -50,17 +50,34 @@ interface StudioPageRendererProps {
 
 type PuckItem = { type: string; props: Record<string, unknown> };
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : {};
+}
+
+function resolveResponsiveProps(props: Record<string, unknown>, breakpoint: Breakpoint): Record<string, unknown> {
+  const baseStyle = asRecord(props.visualStyle);
+  if (breakpoint === "desktop") return props;
+  const responsiveStyle = asRecord(props.responsiveStyle);
+  const override = asRecord(responsiveStyle[breakpoint]);
+  return Object.keys(override).length > 0
+    ? { ...props, visualStyle: { ...baseStyle, ...override } }
+    : props;
+}
+
 function buildRegionData(
   document: CanvasDocument,
   rootIds: NodeId[],
   frames: Record<NodeId, FreeformFrame>,
   headerHeight: number,
   mode: "edit" | "preview",
+  breakpoint: Breakpoint,
 ): Data {
   const buildNode = (id: NodeId, isRootBody: boolean): PuckItem | null => {
     const node = document.nodes[id];
     if (!node) return null;
-    const props = structuredClone(node.props);
+    const props = resolveResponsiveProps(structuredClone(node.props), breakpoint);
     props.id = props.id ?? node.id;
 
     if (node.layout.mode === "freeform") {
@@ -200,16 +217,16 @@ export function StudioPageRenderer({
   );
 
   const headerData = useMemo(
-    () => buildRegionData(document, headerRootIds, resolvedLayout.frames, headerHeight, mode),
-    [document, headerRootIds, resolvedLayout.frames, headerHeight, mode],
+    () => buildRegionData(document, headerRootIds, resolvedLayout.frames, headerHeight, mode, breakpoint),
+    [document, headerRootIds, resolvedLayout.frames, headerHeight, mode, breakpoint],
   );
   const bodyData = useMemo(
-    () => buildRegionData(document, bodyRootIds, resolvedLayout.frames, headerHeight, mode),
-    [document, bodyRootIds, resolvedLayout.frames, headerHeight, mode],
+    () => buildRegionData(document, bodyRootIds, resolvedLayout.frames, headerHeight, mode, breakpoint),
+    [document, bodyRootIds, resolvedLayout.frames, headerHeight, mode, breakpoint],
   );
   const footerData = useMemo(
-    () => buildRegionData(document, footerRootIds, resolvedLayout.frames, headerHeight, mode),
-    [document, footerRootIds, resolvedLayout.frames, headerHeight, mode],
+    () => buildRegionData(document, footerRootIds, resolvedLayout.frames, headerHeight, mode, breakpoint),
+    [document, footerRootIds, resolvedLayout.frames, headerHeight, mode, breakpoint],
   );
 
   const onMetricsChangeRef = useRef(onMetricsChange);

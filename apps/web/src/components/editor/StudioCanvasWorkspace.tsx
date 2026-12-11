@@ -67,6 +67,13 @@ function asDesignProps(value: unknown): DesignProps {
     : {};
 }
 
+function responsiveVisualStyle(props: DesignProps, breakpoint: Breakpoint): DesignProps {
+  const base = asDesignProps(props.visualStyle);
+  if (breakpoint === "desktop") return base;
+  const responsive = asDesignProps(props.responsiveStyle);
+  return { ...base, ...asDesignProps(responsive[breakpoint]) };
+}
+
 function asDesignSlot(value: unknown): DesignSlotItem[] {
   return Array.isArray(value)
     ? value.filter((item): item is DesignSlotItem => Boolean(item && typeof item === "object"))
@@ -1091,7 +1098,7 @@ export function StudioCanvasWorkspace({
   }, [store]);
 
   const allNodes = flattenNodes(snapshot.document);
-  const selectedTextStyle = selectedNode ? asDesignProps(selectedNode.props.visualStyle) : {};
+  const selectedTextStyle = selectedNode ? responsiveVisualStyle(selectedNode.props, activeBreakpoint) : {};
   const selectedResolvedFrame = selectedNode?.layout.mode === "freeform"
     ? (surfaceMetrics.frames[selectedNode.id] ?? selectedNode.layout.frame)
     : null;
@@ -1139,7 +1146,18 @@ export function StudioCanvasWorkspace({
     });
   };
   const updateSelectedTextStyle = (patch: DesignProps) => {
-    updateSelectedProps({ visualStyle: { ...selectedTextStyle, ...patch } });
+    if (!selectedNode || activeBreakpoint === "desktop") {
+      updateSelectedProps({ visualStyle: { ...selectedTextStyle, ...patch } });
+      return;
+    }
+    const responsive = asDesignProps(selectedNode.props.responsiveStyle);
+    const currentOverride = asDesignProps(responsive[activeBreakpoint]);
+    updateSelectedProps({
+      responsiveStyle: {
+        ...responsive,
+        [activeBreakpoint]: { ...currentOverride, ...patch },
+      },
+    });
   };
 
   return (
@@ -1581,10 +1599,12 @@ export function StudioCanvasWorkspace({
                         Cỡ chữ (px)
                         <input
                           type="number"
-                          min={10}
-                          max={120}
-                          value={Number(selectedTextStyle.fontSize ?? (selectedNode.type === "Heading" ? 32 : 18))}
-                          onChange={(event) => updateSelectedTextStyle({ fontSize: Math.min(120, Math.max(10, Number(event.target.value) || 10)) })}
+                          step="any"
+                          value={typeof selectedTextStyle.fontSize === "number" ? selectedTextStyle.fontSize : ""}
+                          onChange={(event) => {
+                            const value = event.target.value;
+                            updateSelectedTextStyle({ fontSize: value === "" ? undefined : Number(value) });
+                          }}
                         />
                       </label>
                       <label>
@@ -1603,15 +1623,23 @@ export function StudioCanvasWorkspace({
                   </div>
                 )}
                 {selectedNode.type === "ShapeBlock" && (() => {
-                  const shapeStyle = asDesignProps(selectedNode.props.visualStyle);
+                  const shapeStyle = responsiveVisualStyle(selectedNode.props, activeBreakpoint);
                   const updateShapeStyle = (patch: DesignProps) => store.apply({
                     type: "node.update",
                     nodeId: selectedNode.id,
                     patch: {
-                      props: {
-                        ...selectedNode.props,
-                        visualStyle: { ...shapeStyle, ...patch },
-                      },
+                      props: activeBreakpoint === "desktop"
+                        ? { ...selectedNode.props, visualStyle: { ...shapeStyle, ...patch } }
+                        : {
+                            ...selectedNode.props,
+                            responsiveStyle: {
+                              ...asDesignProps(selectedNode.props.responsiveStyle),
+                              [activeBreakpoint]: {
+                                ...asDesignProps(asDesignProps(selectedNode.props.responsiveStyle)[activeBreakpoint]),
+                                ...patch,
+                              },
+                            },
+                          },
                     },
                   });
                   return (

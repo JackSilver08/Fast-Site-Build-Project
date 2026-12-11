@@ -795,6 +795,7 @@ export function StudioCanvasWorkspace({
     }
     if (!controller.isInteracting) return;
     controller.pointerMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
+    if (controller.activeSelectionFrames) controller.selectionMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
     if (controller.isResizing) controller.resizeMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
     if (controller.isRotating) controller.rotateMove({ x: event.clientX, y: event.clientY }, getInteractionViewport(), event.shiftKey);
 

@@ -494,10 +494,6 @@ export function StudioCanvasWorkspace({
   }, [changeZoom, renderedHeight, surfaceMetrics.viewportWidth, zoom]);
 
   useEffect(() => {
-    setAutoFitPending(true);
-  }, [activeBreakpoint]);
-
-  useEffect(() => {
     if (!autoFitPending) return;
     const frame = requestAnimationFrame(() => {
       fitCanvas();

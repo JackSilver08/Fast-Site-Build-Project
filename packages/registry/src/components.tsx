@@ -316,7 +316,22 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
             isFreeformChild: isFreeformParent,
             isEditing: puck.isEditing,
           })}
-          onClick={(e) => handleElementClickFlow(e, interactions, puck)}
+          onClick={(e) => {
+            const isExternalLink = Boolean(href && /^https?:\/\//i.test(href));
+
+            // Preview must preserve the user's explicit external-link action.
+            // The flow runtime can intentionally prevent navigation for an
+            // interaction, but an ordinary social/footer link should always
+            // open in a new tab when the site is being previewed.
+            if (isExternalLink && !puck.isEditing) {
+              e.preventDefault();
+              const opened = window.open(href, "_blank", "noopener,noreferrer");
+              if (!opened) window.location.assign(href);
+              return;
+            }
+
+            handleElementClickFlow(e, interactions, puck);
+          }}
           className={cls}
         >
           {socialPlatform ? (

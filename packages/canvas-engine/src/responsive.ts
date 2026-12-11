@@ -93,6 +93,88 @@ export function resolveViewportFrame(
   return resolved;
 }
 
+function framesOverlap(a: FreeformFrame, b: FreeformFrame): boolean {
+  const aBounds = frameBounds(a);
+  const bBounds = frameBounds(b);
+  return aBounds.x < bBounds.x + bBounds.width
+    && aBounds.x + aBounds.width > bBounds.x
+    && aBounds.y < bBounds.y + bBounds.height
+    && aBounds.y + aBounds.height > bBounds.y;
+}
+
+function stackMobileFrame(node: CanvasDocument["nodes"][string], frame: FreeformFrame, viewportWidth: number, y: number): FreeformFrame {
+  const horizontalPadding = 16;
+  const availableWidth = Math.max(16, viewportWidth - horizontalPadding * 2);
+  const isText = node.type === "Heading" || node.type === "TextBlock" || node.type === "Button" || node.type === "NavLink";
+  const isMedia = node.type === "ImageBlock" || node.type === "VideoBlock";
+  const width = isText || isMedia
+    ? availableWidth
+    : Math.min(availableWidth, Math.max(16, frame.width));
+  const mediaRatio = frame.width > 0 ? frame.height / frame.width : 0.75;
+  const height = isMedia
+    ? Math.max(96, Math.round(width * Math.min(1.25, Math.max(0.45, mediaRatio))))
+    : isText
+      ? Math.max(frame.height, node.type === "Heading" ? 72 : 112)
+      : frame.height;
+  return {
+    ...frame,
+    x: isText || isMedia ? horizontalPadding : Math.max(horizontalPadding, Math.min(frame.x, viewportWidth - width - horizontalPadding)),
+    y,
+    width,
+    height,
+  };
+}
+
+function autoArrangeResponsiveFrames(
+  document: CanvasDocument,
+  breakpoint: Breakpoint,
+  frames: Record<NodeId, FreeformFrame>,
+  viewportWidth: number,
+  bodyMinTop: number,
+  headerHeight: number,
+): void {
+  if (breakpoint === "desktop") return;
+  const rootNodes = document.rootIds
+    .map((id) => document.nodes[id])
+    .filter((node): node is CanvasDocument["nodes"][string] => Boolean(node && node.layout.mode === "freeform" && node.type !== "HeaderNavbar" && node.type !== "Footer" && node.visible));
+  const autoNodes = rootNodes
+    .filter((node) => !node.responsive?.[breakpoint])
+    .sort((a, b) => {
+      const aFrame = a.layout.mode === "freeform" ? a.layout.frame : undefined;
+      const bFrame = b.layout.mode === "freeform" ? b.layout.frame : undefined;
+      return (aFrame?.y ?? 0) - (bFrame?.y ?? 0) || (aFrame?.x ?? 0) - (bFrame?.x ?? 0);
+    });
+  if (autoNodes.length === 0) return;
+
+  if (breakpoint === "mobile") {
+    let cursor = Math.max(bodyMinTop + 16, headerHeight + 16);
+    for (const node of autoNodes) {
+      const next = stackMobileFrame(node, frames[node.id]!, viewportWidth, cursor);
+      frames[node.id] = next;
+      cursor = next.y + next.height + 24;
+    }
+    return;
+  }
+
+  const occupied = rootNodes
+    .filter((node) => Boolean(node.responsive?.[breakpoint]))
+    .map((node) => frames[node.id]!)
+    .filter(Boolean);
+  for (const node of autoNodes) {
+    let next = frames[node.id]!;
+    let safety = 0;
+    while (occupied.some((other) => framesOverlap(next, other)) && safety < 100) {
+      const lowestCollision = occupied
+        .filter((other) => framesOverlap(next, other))
+        .reduce((lowest, other) => Math.max(lowest, frameBounds(other).y + frameBounds(other).height), next.y);
+      next = { ...next, y: lowestCollision + 24 };
+      safety += 1;
+    }
+    frames[node.id] = next;
+    occupied.push(next);
+  }
+}
+
 export interface ResolvedBodyLayout {
   viewportWidth: number;
   configuredBodyHeight: number;
@@ -140,6 +222,8 @@ export function computeResolvedBodyLayout(input: {
       if (bounds.y < minAutoMobileTop) minAutoMobileTop = bounds.y;
     }
   }
+
+  autoArrangeResponsiveFrames(document, breakpoint, frames, viewportWidth, bodyMinTop, headerHeight);
 
   // Shift auto-adapted mobile elements together so relative spacing survives Header clearance.
   if (breakpoint === "mobile" && bodyMinTop > 0 && minAutoMobileTop < bodyMinTop) {

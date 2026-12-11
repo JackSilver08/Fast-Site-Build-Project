@@ -72,3 +72,60 @@ test("computeResolvedBodyLayout keeps mobile elements below Header and Footer af
   assert.equal(mobile.configuredBodyHeight, 716);
   assert.ok(mobile.bodyHeight >= mobile.maxFreeformBottom, "Body height must cover lowest content before Footer");
 });
+
+test("auto-responsive layout stacks unconfigured mobile content without overlap", () => {
+  const document = createEmptyCanvasDocument({ id: "mobile-stack", width: 1440, height: 900 });
+  const image = createFreeformNode({
+    id: "image",
+    type: "ImageBlock",
+    frame: { x: 120, y: 100, width: 420, height: 280, rotation: 0, zIndex: 1 },
+  });
+  const heading = createFreeformNode({
+    id: "heading",
+    type: "Heading",
+    frame: { x: 820, y: 100, width: 420, height: 80, rotation: 0, zIndex: 2 },
+  });
+  const paragraph = createFreeformNode({
+    id: "paragraph",
+    type: "TextBlock",
+    frame: { x: 820, y: 180, width: 420, height: 180, rotation: 0, zIndex: 3 },
+  });
+  document.rootIds.push(image.id, heading.id, paragraph.id);
+  document.nodes[image.id] = image;
+  document.nodes[heading.id] = heading;
+  document.nodes[paragraph.id] = paragraph;
+
+  const mobile = computeResolvedBodyLayout({ document, breakpoint: "mobile" });
+  const imageFrame = mobile.frames[image.id]!;
+  const headingFrame = mobile.frames[heading.id]!;
+  const paragraphFrame = mobile.frames[paragraph.id]!;
+
+  assert.equal(imageFrame.x, 16);
+  assert.equal(imageFrame.width, 358);
+  assert.ok(headingFrame.y >= imageFrame.y + imageFrame.height + 24);
+  assert.ok(paragraphFrame.y >= headingFrame.y + headingFrame.height + 24);
+  assert.equal(paragraphFrame.width, 358);
+});
+
+test("auto-responsive tablet layout moves overlapping content below the previous element", () => {
+  const document = createEmptyCanvasDocument({ id: "tablet-flow", width: 1440, height: 900 });
+  const heading = createFreeformNode({
+    id: "heading",
+    type: "Heading",
+    frame: { x: 120, y: 100, width: 500, height: 80, rotation: 0, zIndex: 1 },
+  });
+  const paragraph = createFreeformNode({
+    id: "paragraph",
+    type: "TextBlock",
+    frame: { x: 120, y: 120, width: 500, height: 180, rotation: 0, zIndex: 2 },
+  });
+  document.rootIds.push(heading.id, paragraph.id);
+  document.nodes[heading.id] = heading;
+  document.nodes[paragraph.id] = paragraph;
+
+  const tablet = computeResolvedBodyLayout({ document, breakpoint: "tablet" });
+  const headingFrame = tablet.frames[heading.id]!;
+  const paragraphFrame = tablet.frames[paragraph.id]!;
+
+  assert.ok(paragraphFrame.y >= headingFrame.y + headingFrame.height + 24);
+});

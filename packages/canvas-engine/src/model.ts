@@ -75,6 +75,7 @@ export interface CreateCanvasDocumentOptions {
   title?: string;
   width?: number;
   height?: number;
+  responsiveHeights?: Partial<Record<"tablet" | "mobile", number>>;
   background?: string;
 }
 
@@ -88,6 +89,7 @@ export function createEmptyCanvasDocument(
     page: {
       width: options.width ?? 1440,
       height: options.height ?? 900,
+      ...(options.responsiveHeights ? { responsiveHeights: options.responsiveHeights } : {}),
       background: options.background ?? "#ffffff",
       contentLayout: {
         display: "stack",

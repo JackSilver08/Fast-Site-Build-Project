@@ -50,6 +50,24 @@ test("round-trips persisted page height and background metadata", () => {
   assert.equal(restored.page.background, "#f4f7fb");
 });
 
+test("round-trips responsive page heights for tablet and mobile", () => {
+  const original = legacyPuckToCanvasDocument({
+    content: [],
+    page: {
+      width: 1440,
+      height: 2800,
+      responsiveHeights: { tablet: 1800, mobile: 1200 },
+    },
+  }, { id: "responsive-page-height" });
+
+  assert.deepEqual(original.page.responsiveHeights, { tablet: 1800, mobile: 1200 });
+
+  const restored = legacyPuckToCanvasDocument(canvasDocumentToLegacyPuck(original), {
+    id: "responsive-page-height",
+  });
+  assert.deepEqual(restored.page.responsiveHeights, { tablet: 1800, mobile: 1200 });
+});
+
 test("preserves an uploaded ImageBlock as a freeform node with editable corners", () => {
   const document = legacyPuckToCanvasDocument({
     content: [{

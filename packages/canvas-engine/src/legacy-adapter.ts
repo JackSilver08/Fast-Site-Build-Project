@@ -100,6 +100,7 @@ export function legacyPuckToCanvasDocument(
     ...(typeof persistedPage?.height === "number" && Number.isFinite(persistedPage.height)
       ? { height: persistedPage.height }
       : {}),
+    ...(persistedPage?.responsiveHeights ? { responsiveHeights: persistedPage.responsiveHeights } : {}),
     ...(typeof persistedPage?.background === "string" ? { background: persistedPage.background } : {}),
   });
   const used = new Set<string>();

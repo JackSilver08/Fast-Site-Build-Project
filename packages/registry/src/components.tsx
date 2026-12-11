@@ -214,6 +214,31 @@ function FlowEditBadge({ label }: { label: string | null }) {
   );
 }
 
+type SocialPlatform = "facebook" | "instagram" | "youtube" | "linkedin" | "github";
+
+function detectSocialPlatform(href?: string): SocialPlatform | null {
+  if (!href) return null;
+  const value = href.toLowerCase();
+  if (value.includes("facebook.com") || value.includes("fb.com")) return "facebook";
+  if (value.includes("instagram.com")) return "instagram";
+  if (value.includes("youtube.com") || value.includes("youtu.be")) return "youtube";
+  if (value.includes("linkedin.com")) return "linkedin";
+  if (value.includes("github.com")) return "github";
+  return null;
+}
+
+function SocialLinkIcon({ platform }: { platform: SocialPlatform }) {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 fill-current">
+      {platform === "facebook" && <path d="M14 8h3V4h-3c-3.1 0-5 1.9-5 5v3H6v4h3v4h4v-4h3.2l.8-4H13V9c0-.7.3-1 1-1Z" />}
+      {platform === "instagram" && <><rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="17.5" cy="6.5" r="1.25" /></>}
+      {platform === "youtube" && <><rect x="2" y="5" width="20" height="14" rx="4" /><path d="m10 9 6 3-6 3z" fill="white" /></>}
+      {platform === "linkedin" && <><path d="M5 8H2v12h3zM3.5 3A1.75 1.75 0 1 0 3.5 6.5 1.75 1.75 0 0 0 3.5 3ZM8 8h3v1.7A4.3 4.3 0 0 1 15 8c3 0 5 2 5 6v6h-3v-5.4c0-1.7-.6-2.8-2-2.8s-2 1.1-2 2.8V20H8z" /></>}
+      {platform === "github" && <path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.8c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 0 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.7.4-1.1.6-1.3-2.2-.3-4.5-1.1-4.5-4.9 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 1-.3 2.8 1a9.6 9.6 0 0 1 5.1 0c1.8-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.8-2.3 4.6-4.5 4.9.4.3.7.9.7 1.8V21c0 .3.2.6.7.5A10 10 0 0 0 12 2Z" />}
+    </svg>
+  );
+}
+
 /* ============================================================================
  * 1. NAVIGATION COMPONENTS (HeaderNavbar, NavLink, Footer)
  * ========================================================================== */
@@ -268,6 +293,7 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
     }) => {
       const { isFreeformParent } = useFreeformParent();
       const flowBadge = puck.isEditing ? describeFlowsBadge(interactions) : null;
+      const socialPlatform = detectSocialPlatform(href);
       const cls =
         variant === "pill"
           ? "inline-flex items-center justify-center rounded-lg bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
@@ -279,6 +305,8 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
         <a
           id={id}
           href={href || "#"}
+          target={href && /^https?:\/\//i.test(href) ? "_blank" : undefined}
+          rel={href && /^https?:\/\//i.test(href) ? "noopener noreferrer" : undefined}
           data-flow-el="true"
           data-layer-locked={layer?.locked ? "true" : undefined}
           style={buildBlockRootStyle({
@@ -291,12 +319,16 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
           onClick={(e) => handleElementClickFlow(e, interactions, puck)}
           className={cls}
         >
-          <InlineText
-            value={label}
-            isEditing={puck.isEditing}
-            componentId={id}
-            propName="label"
-          />
+          {socialPlatform ? (
+            <span title={label || socialPlatform} aria-label={label || socialPlatform}><SocialLinkIcon platform={socialPlatform} /></span>
+          ) : (
+            <InlineText
+              value={label}
+              isEditing={puck.isEditing}
+              componentId={id}
+              propName="label"
+            />
+          )}
           <FlowEditBadge label={flowBadge} />
         </a>
       );

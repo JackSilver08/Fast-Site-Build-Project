@@ -678,7 +678,7 @@ export function StudioCanvasWorkspace({
     });
     store.applyBatch([
       { type: "node.update", nodeId, patch: { props: { ...node.props, [slotName]: slot } } },
-      { type: "node.insert", node: child, index: node.childIds.length },
+      { type: "node.insert", node: child, parentId: nodeId, index: node.childIds.length },
     ]);
   };
 

@@ -752,9 +752,11 @@ export function StudioCanvasWorkspace({
 
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
+    // Controls rendered on top of the canvas (including the Body +/- buttons)
+    // must receive the event before their surrounding canvas node is hit-tested.
+    if (target.closest("[data-studio-control]")) return;
     const nodeElement = target.closest<HTMLElement>("[data-canvas-id]");
     if (!nodeElement) {
-      if (target.closest("[data-studio-control]")) return;
       const point = getCanvasPoint(event.clientX, event.clientY);
       const additive = event.shiftKey || event.metaKey || event.ctrlKey;
       if (!additive) store.clearSelection();
@@ -1316,6 +1318,7 @@ export function StudioCanvasWorkspace({
           }}
           onClickCapture={(event) => {
             const target = event.target as HTMLElement;
+            if (target.closest("[data-studio-control]")) return;
             if (target.closest("[data-canvas-id]")) {
               event.preventDefault();
               event.stopPropagation();

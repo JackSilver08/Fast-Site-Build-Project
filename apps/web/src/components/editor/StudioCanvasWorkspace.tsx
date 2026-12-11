@@ -683,14 +683,24 @@ export function StudioCanvasWorkspace({
     const freeformCount = Object.values(snapshot.document.nodes).filter((n) => n.layout.mode === "freeform").length;
     const cascadeX = (freeformCount % 5) * 32;
     const cascadeY = (freeformCount % 5) * 44;
+    const scroller = artboardRef.current;
+    const surface = renderRootRef.current;
+    let visibleCenter: { x: number; y: number } | null = null;
+    if (scroller && surface) {
+      const scrollerRect = scroller.getBoundingClientRect();
+      const surfaceRect = surface.getBoundingClientRect();
+      visibleCenter = {
+        x: (scrollerRect.left + scroller.clientWidth / 2 - surfaceRect.left) / zoom,
+        y: (scrollerRect.top + scroller.clientHeight / 2 - surfaceRect.top) / zoom,
+      };
+    }
+    const requestedX = (visibleCenter?.x ?? defaultX) - defaultWidth / 2 + cascadeX;
+    const requestedY = (visibleCenter?.y ?? defaultY) - defaultHeight / 2 + cascadeY;
     const maxBodyBottom = metrics.headerHeight + metrics.configuredBodyHeight;
-    const safeDesktopY = Math.min(
-      Math.max(metrics.headerHeight + 32, defaultY + cascadeY),
-      Math.max(metrics.headerHeight + 16, maxBodyBottom - defaultHeight),
-    );
+    const safeDesktopY = Math.min(Math.max(metrics.headerHeight + 32, requestedY), Math.max(metrics.headerHeight + 16, maxBodyBottom - defaultHeight));
     const desktopFrame = {
-      x: Math.min(defaultX + cascadeX, Math.max(0, baseWidth - defaultWidth)),
-      y: safeDesktopY,
+      x: Math.round(Math.min(Math.max(0, requestedX), Math.max(0, baseWidth - defaultWidth))),
+      y: Math.round(safeDesktopY),
       width: defaultWidth,
       height: defaultHeight,
       rotation: 0,
@@ -702,9 +712,9 @@ export function StudioCanvasWorkspace({
     const vw = metrics.viewportWidth;
     const width = Math.min(defaultWidth, Math.max(80, vw - 32));
     const height = Math.min(defaultHeight, Math.max(24, metrics.configuredBodyHeight - 24));
-    const x = Math.max(16, Math.min(Math.round((vw - width) / 2), vw - width));
+    const x = Math.max(16, Math.min(Math.round((visibleCenter?.x ?? vw / 2) - width / 2 + cascadeX), vw - width));
     const minY = Math.max(metrics.bodyMinTop, metrics.headerHeight + 16);
-    const y = Math.min(minY + cascadeY, Math.max(minY, maxBodyBottom - height));
+    const y = Math.min(Math.max(Math.round((visibleCenter?.y ?? minY) - height / 2 + cascadeY), minY), Math.max(minY, maxBodyBottom - height));
     return {
       frame: desktopFrame,
       responsive: {

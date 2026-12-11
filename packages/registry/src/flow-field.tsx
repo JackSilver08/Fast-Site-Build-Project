@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import type { CustomField } from "@puckeditor/core";
 import type { ActionStep, InteractionFlow } from "./flow-schema";
 import type {

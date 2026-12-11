@@ -12,6 +12,7 @@ import {
   type InteractionConstraints,
   type ResizeHandle,
   type CanvasDocument,
+  type FreeformFrame,
   type NodeId,
   type LegacyPageData,
 } from "@builder/canvas-engine";
@@ -28,6 +29,14 @@ interface Bounds {
   top: number;
   width: number;
   height: number;
+}
+
+interface MarqueeState {
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+  additive: boolean;
 }
 
 interface Snapshot {
@@ -441,6 +450,13 @@ export function StudioCanvasWorkspace({
     const rect = renderRootRef.current?.getBoundingClientRect();
     return { zoom, panX: rect?.left ?? 0, panY: rect?.top ?? 0 };
   };
+  const getCanvasPoint = (clientX: number, clientY: number) => {
+    const rect = renderRootRef.current?.getBoundingClientRect();
+    return {
+      x: (clientX - (rect?.left ?? 0)) / zoom,
+      y: (clientY - (rect?.top ?? 0)) / zoom,
+    };
+  };
   const changeZoom = useCallback((value: number, fit = false) => {
     const next = Math.max(0.01, Math.min(4, Math.round(value * 100) / 100));
     const scroller = artboardRef.current;
@@ -491,6 +507,7 @@ export function StudioCanvasWorkspace({
   const [layerPanelOpen, setLayerPanelOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<"layers" | "inspector" | null>(null);
   const [draggedLayerId, setDraggedLayerId] = useState<NodeId | null>(null);
+  const [marquee, setMarquee] = useState<MarqueeState | null>(null);
 
   const measureSelection = useCallback(() => {
     const root = renderRootRef.current;
@@ -728,7 +745,11 @@ export function StudioCanvasWorkspace({
     const nodeElement = target.closest<HTMLElement>("[data-canvas-id]");
     if (!nodeElement) {
       if (target.closest("[data-studio-control]")) return;
-      store.clearSelection();
+      const point = getCanvasPoint(event.clientX, event.clientY);
+      const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+      if (!additive) store.clearSelection();
+      setMarquee({ startX: point.x, startY: point.y, currentX: point.x, currentY: point.y, additive });
+      event.currentTarget.setPointerCapture(event.pointerId);
       return;
     }
     const id = nodeElement.dataset.canvasId;
@@ -738,22 +759,40 @@ export function StudioCanvasWorkspace({
     const additive = event.shiftKey || event.metaKey || event.ctrlKey;
     const node = snapshot.document.nodes[id];
     if (!node?.visible) return;
+    if (additive && snapshot.selectedIds.includes(id)) {
+      store.select(id, { additive: true });
+      return;
+    }
     if (isDesignNode(node)) {
       store.select(id, { additive });
       return;
     }
     if (node.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
-      controller.pointerDown(id, { x: event.clientX, y: event.clientY }, getInteractionViewport(), {
-        additive,
-        ...getNodeConstraints(node),
-      });
+      if (!additive && snapshot.selectedIds.length > 1 && snapshot.selectedIds.includes(id)) {
+        const frames = Object.fromEntries(snapshot.selectedIds.flatMap((selectedNodeId) => {
+          const selected = snapshot.document.nodes[selectedNodeId];
+          if (!selected || selected.layout.mode !== "freeform") return [];
+          return [[selectedNodeId, surfaceMetrics.frames[selectedNodeId] ?? selected.layout.frame]];
+        })) as Record<NodeId, FreeformFrame>;
+        controller.selectionMoveStart(snapshot.selectedIds, { x: event.clientX, y: event.clientY }, getInteractionViewport(), { breakpoint: activeBreakpoint, frames });
+      } else {
+        controller.pointerDown(id, { x: event.clientX, y: event.clientY }, getInteractionViewport(), {
+          additive,
+          ...getNodeConstraints(node),
+        });
+      }
     } else {
       store.select(id, { additive });
     }
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (marquee) {
+      const point = getCanvasPoint(event.clientX, event.clientY);
+      setMarquee((current) => current ? { ...current, currentX: point.x, currentY: point.y } : current);
+      return;
+    }
     if (!controller.isInteracting) return;
     controller.pointerMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
     if (controller.isResizing) controller.resizeMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
@@ -765,28 +804,56 @@ export function StudioCanvasWorkspace({
     if (transientFrameRef.current === null) {
       transientFrameRef.current = requestAnimationFrame(() => {
         transientFrameRef.current = null;
-        const id = controller.activeNodeId;
-        const frame = controller.activeFrame;
         const root = renderRootRef.current;
-        if (!id || !frame || !root) return;
-        const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
-        if (!element) return;
-        const node = store.document.nodes[id];
-        const isRootBody = Boolean(node && node.parentId === null && node.type !== "HeaderNavbar" && node.type !== "Footer");
-        const localTop = isRootBody ? frame.y - metricsRef.current.headerHeight : frame.y;
-        Object.assign(element.style, {
-          left: `${frame.x}px`,
-          top: `${localTop}px`,
-          width: `${frame.width}px`,
-          height: `${frame.height}px`,
-          transform: `rotate(${frame.rotation}deg)`,
-        });
+        if (!root) return;
+        const selectionFrames = controller.activeSelectionFrames;
+        const updates = selectionFrames
+          ? Object.entries(selectionFrames)
+          : controller.activeNodeId && controller.activeFrame
+            ? [[controller.activeNodeId, controller.activeFrame] as const]
+            : [];
+        for (const [id, frame] of updates) {
+          const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
+          if (!element) continue;
+          const node = store.document.nodes[id];
+          const isRootBody = Boolean(node && node.parentId === null && node.type !== "HeaderNavbar" && node.type !== "Footer");
+          const localTop = isRootBody ? frame.y - metricsRef.current.headerHeight : frame.y;
+          Object.assign(element.style, {
+            left: `${frame.x}px`,
+            top: `${localTop}px`,
+            width: `${frame.width}px`,
+            height: `${frame.height}px`,
+            transform: `rotate(${frame.rotation}deg)`,
+          });
+        }
         measureSelection();
       });
     }
   };
 
   const handlePointerUp = () => {
+    if (marquee) {
+      const left = Math.min(marquee.startX, marquee.currentX);
+      const top = Math.min(marquee.startY, marquee.currentY);
+      const right = Math.max(marquee.startX, marquee.currentX);
+      const bottom = Math.max(marquee.startY, marquee.currentY);
+      if (right - left > 3 || bottom - top > 3) {
+        if (!marquee.additive) store.clearSelection();
+        const selectedForMarquee = new Set(marquee.additive ? snapshot.selectedIds : []);
+        for (const [id, rect] of Object.entries(bounds)) {
+          const node = snapshot.document.nodes[id];
+          if (!node || !node.visible || (node.layout.mode !== "freeform" && !isDesignNode(node))) continue;
+          const intersects = rect.left <= right && rect.left + rect.width >= left && rect.top <= bottom && rect.top + rect.height >= top;
+          if (intersects && !selectedForMarquee.has(id)) {
+            store.select(id, { additive: true });
+            selectedForMarquee.add(id);
+          }
+        }
+      }
+      setMarquee(null);
+      return;
+    }
+    if (controller.activeSelectionFrames) controller.selectionMoveUp();
     if (controller.isDragging) controller.pointerUp();
     if (controller.isResizing) controller.resizeUp();
     if (controller.isRotating) controller.rotateUp();
@@ -1138,8 +1205,8 @@ export function StudioCanvasWorkspace({
                 key={id}
                 className={`studio-v2-layer-row ${selected ? "is-selected" : ""}`}
                 style={{ paddingLeft: 12 + depth * 14 }}
-                onClick={() => {
-                  store.select(id);
+                onClick={(event) => {
+                  store.select(id, { additive: event.shiftKey || event.metaKey || event.ctrlKey });
                 }}
               >
                 {renamingId === id ? (
@@ -1224,7 +1291,7 @@ export function StudioCanvasWorkspace({
           onPointerDownCapture={handlePointerDown}
           onPointerMoveCapture={handlePointerMove}
           onPointerUpCapture={handlePointerUp}
-          onPointerCancelCapture={() => controller.cancel()}
+          onPointerCancelCapture={() => { controller.cancel(); setMarquee(null); }}
           onContextMenuCapture={(event) => {
             const target = event.target as HTMLElement;
             if (target.closest("[data-studio-control]")) return;
@@ -1272,6 +1339,17 @@ export function StudioCanvasWorkspace({
                     />
                   );
                 })}
+                {marquee && (
+                  <div
+                    className="studio-v2-marquee"
+                    style={{
+                      left: Math.min(marquee.startX, marquee.currentX),
+                      top: Math.min(marquee.startY, marquee.currentY),
+                      width: Math.abs(marquee.currentX - marquee.startX),
+                      height: Math.abs(marquee.currentY - marquee.startY),
+                    }}
+                  />
+                )}
                 <div
                   className="studio-v2-body-extension-control"
                   style={{ top: bodyExtensionTop }}
@@ -1365,7 +1443,7 @@ export function StudioCanvasWorkspace({
                     draggable={!node.locked}
                     className={`studio-v2-layer-drawer-row ${active ? "is-selected" : ""} ${draggedLayerId === id ? "is-dragging" : ""}`}
                     style={{ paddingLeft: 10 + depth * 14 }}
-                    onClick={() => store.select(id)}
+                    onClick={(event) => store.select(id, { additive: event.shiftKey || event.metaKey || event.ctrlKey })}
                     onDragStart={(event) => {
                       setDraggedLayerId(id);
                       event.dataTransfer.effectAllowed = "move";

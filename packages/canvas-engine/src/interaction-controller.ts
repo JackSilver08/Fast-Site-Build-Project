@@ -30,6 +30,7 @@ interface DragSession {
 
 interface SelectionDragSession {
   nodeIds: NodeId[];
+  breakpoint: Breakpoint;
   pointerStart: CanvasPoint;
   framesStart: Record<NodeId, FreeformFrame>;
   framesCurrent: Record<NodeId, FreeformFrame>;
@@ -325,7 +326,12 @@ export class InteractionController {
     else this.store.commitPreview(buildFrameOperation(nodeId, breakpoint, frameCurrent));
   }
 
-  selectionMoveStart(nodeIds: NodeId[], screenPoint: CanvasPoint, viewport: CanvasViewport): void {
+  selectionMoveStart(
+    nodeIds: NodeId[],
+    screenPoint: CanvasPoint,
+    viewport: CanvasViewport,
+    options: { breakpoint?: Breakpoint; frames?: Record<NodeId, FreeformFrame> } = {},
+  ): void {
     const validIds = nodeIds.filter((id) => {
       const node = this.store.document.nodes[id];
       return Boolean(node && node.visible && !node.locked && node.layout.mode === "freeform");
@@ -334,10 +340,11 @@ export class InteractionController {
     const framesStart = Object.fromEntries(validIds.map((id) => {
       const node = this.store.document.nodes[id]!;
       if (node.layout.mode !== "freeform") throw new Error("Selection contains a non-freeform node");
-      return [id, structuredClone(node.layout.frame)];
+      return [id, structuredClone(options.frames?.[id] ?? node.layout.frame)];
     })) as Record<NodeId, FreeformFrame>;
     this.selectionDrag = {
       nodeIds: validIds,
+      breakpoint: options.breakpoint ?? "desktop",
       pointerStart: screenToCanvas(screenPoint, viewport),
       framesStart,
       framesCurrent: structuredClone(framesStart),
@@ -353,7 +360,9 @@ export class InteractionController {
       const start = this.selectionDrag!.framesStart[nodeId]!;
       const current = { ...start, x: start.x + dx, y: start.y + dy };
       this.selectionDrag!.framesCurrent[nodeId] = current;
-      return { type: "node.resize" as const, nodeId, frame: { x: current.x, y: current.y } };
+      return this.selectionDrag!.breakpoint === "desktop"
+        ? { type: "node.resize" as const, nodeId, frame: { x: current.x, y: current.y } }
+        : buildFrameOperation(nodeId, this.selectionDrag!.breakpoint, current);
     });
     this.store.previewBatch(operations, { emit: false });
   }
@@ -362,11 +371,14 @@ export class InteractionController {
     if (!this.selectionDrag) return;
     const operations = this.selectionDrag.nodeIds.map((nodeId) => {
       const frame = this.selectionDrag!.framesCurrent[nodeId]!;
-      return { type: "node.resize" as const, nodeId, frame: { x: frame.x, y: frame.y } };
+      return this.selectionDrag!.breakpoint === "desktop"
+        ? { type: "node.resize" as const, nodeId, frame: { x: frame.x, y: frame.y } }
+        : buildFrameOperation(nodeId, this.selectionDrag!.breakpoint, frame);
     });
-    const changed = operations.some((operation) => {
-      const start = this.selectionDrag!.framesStart[operation.nodeId]!;
-      return operation.frame.x !== start.x || operation.frame.y !== start.y;
+    const changed = this.selectionDrag.nodeIds.some((nodeId) => {
+      const start = this.selectionDrag!.framesStart[nodeId]!;
+      const current = this.selectionDrag!.framesCurrent[nodeId]!;
+      return current.x !== start.x || current.y !== start.y;
     });
     this.selectionDrag = null;
     if (changed) this.store.commitPreviewBatch(operations);
@@ -394,7 +406,7 @@ export class InteractionController {
   }
 
   get isInteracting(): boolean {
-    return this.isDragging || this.isResizing || this.isRotating;
+    return this.isDragging || this.isResizing || this.isRotating || this.selectionDrag !== null;
   }
 
   get activeNodeId(): NodeId | null {
@@ -403,5 +415,9 @@ export class InteractionController {
 
   get activeFrame(): FreeformFrame | null {
     return this.drag?.frameCurrent ?? this.resize?.frameCurrent ?? this.rotate?.frameCurrent ?? null;
+  }
+
+  get activeSelectionFrames(): Record<NodeId, FreeformFrame> | null {
+    return this.selectionDrag?.framesCurrent ?? null;
   }
 }

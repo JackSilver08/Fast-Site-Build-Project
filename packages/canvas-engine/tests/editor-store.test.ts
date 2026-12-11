@@ -175,6 +175,31 @@ test("multi-selection move previews atomically and commits one history entry", (
   if (restored?.layout.mode === "freeform") assert.equal(restored.layout.frame.x, 200);
 });
 
+test("multi-selection move writes responsive frames for the active breakpoint", () => {
+  const store = new EditorStore(documentFixture());
+  const second = createFreeformNode({
+    id: "shape-2",
+    type: "Shape",
+    frame: { x: 200, y: 220, width: 60, height: 50, rotation: 0, zIndex: 2 },
+  });
+  store.apply({ type: "node.insert", node: second });
+  const controller = new InteractionController(store);
+  const viewport = { zoom: 1, panX: 0, panY: 0 };
+  controller.selectionMoveStart(["shape", "shape-2"], { x: 0, y: 0 }, viewport, {
+    breakpoint: "mobile",
+    frames: {
+      shape: { x: 20, y: 40, width: 100, height: 80, rotation: 0, zIndex: 1 },
+      "shape-2": { x: 140, y: 40, width: 60, height: 50, rotation: 0, zIndex: 2 },
+    },
+  });
+  controller.selectionMove({ x: 15, y: 25 }, viewport);
+  controller.selectionMoveUp();
+  assert.equal(store.document.nodes.shape?.responsive?.mobile?.x, 35);
+  assert.equal(store.document.nodes["shape-2"]?.responsive?.mobile?.y, 65);
+  assert.equal(store.document.nodes.shape?.layout.mode, "freeform");
+  if (store.document.nodes.shape?.layout.mode === "freeform") assert.equal(store.document.nodes.shape.layout.frame.x, 10);
+});
+
 test("AI preview and commit use the same transient history lifecycle", () => {
   const store = new EditorStore(documentFixture());
   store.previewAiOperations(

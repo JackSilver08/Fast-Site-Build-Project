@@ -293,7 +293,14 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
     }) => {
       const { isFreeformParent } = useFreeformParent();
       const flowBadge = puck.isEditing ? describeFlowsBadge(interactions) : null;
-      const socialPlatform = detectSocialPlatform(href);
+      // Older Footer data stored the entered URL as `label` while leaving
+      // `href` as `#`. Treat that value as the real destination so existing
+      // projects get social icons and working links without migration.
+      const effectiveHref = href && href !== "#"
+        ? href
+        : /^https?:\/\//i.test(label) ? label : href;
+      const isExternalHref = Boolean(effectiveHref && /^https?:\/\//i.test(effectiveHref));
+      const socialPlatform = detectSocialPlatform(effectiveHref);
       const cls =
         variant === "pill"
           ? "inline-flex items-center justify-center rounded-lg bg-[#4f75ff] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"
@@ -304,9 +311,9 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
       return (
         <a
           id={id}
-          href={href || "#"}
-          target={href && /^https?:\/\//i.test(href) ? "_blank" : undefined}
-          rel={href && /^https?:\/\//i.test(href) ? "noopener noreferrer" : undefined}
+          href={effectiveHref || "#"}
+          target={isExternalHref ? "_blank" : undefined}
+          rel={isExternalHref ? "noopener noreferrer" : undefined}
           data-flow-el="true"
           data-layer-locked={layer?.locked ? "true" : undefined}
           style={buildBlockRootStyle({
@@ -317,16 +324,14 @@ export const navLinkComponent = defineRegistryComponent<NavLinkProps>({
             isEditing: puck.isEditing,
           })}
           onClick={(e) => {
-            const isExternalLink = Boolean(href && /^https?:\/\//i.test(href));
-
             // Preview must preserve the user's explicit external-link action.
             // The flow runtime can intentionally prevent navigation for an
             // interaction, but an ordinary social/footer link should always
             // open in a new tab when the site is being previewed.
-            if (isExternalLink && !puck.isEditing) {
+            if (isExternalHref && !puck.isEditing) {
               e.preventDefault();
-              const opened = window.open(href, "_blank", "noopener,noreferrer");
-              if (!opened) window.location.assign(href);
+              const opened = window.open(effectiveHref, "_blank", "noopener,noreferrer");
+              if (!opened && effectiveHref) window.location.assign(effectiveHref);
               return;
             }
 

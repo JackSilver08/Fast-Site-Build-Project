@@ -321,7 +321,19 @@ function DesignModal({
                 <input
                   aria-label={`Tên ${index + 1}`}
                   value={String(itemProps.label ?? itemProps.content ?? "")}
-                  onChange={(event) => onUpdateItem(node.id, slotName, index, item.type === "TextBlock" ? { content: event.target.value } : { label: event.target.value })}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (item.type === "TextBlock") {
+                      onUpdateItem(node.id, slotName, index, { content: value });
+                    } else if (isHeader) {
+                      onUpdateItem(node.id, slotName, index, { label: value });
+                    } else {
+                      // Footer links use this field as their destination. Keep
+                      // label and href in sync so a pasted social URL becomes
+                      // an icon and remains clickable after persistence.
+                      onUpdateItem(node.id, slotName, index, { label: value, href: value });
+                    }
+                  }}
                 />
                 {isHeader && (
                   <select

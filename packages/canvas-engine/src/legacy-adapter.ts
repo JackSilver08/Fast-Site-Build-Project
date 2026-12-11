@@ -19,6 +19,7 @@ export interface LegacyPageData {
   page?: {
     width?: number;
     height?: number;
+    responsiveHeights?: Partial<Record<"tablet" | "mobile", number>>;
     background?: string;
   };
 }
@@ -181,6 +182,7 @@ export function canvasDocumentToLegacyPuck(document: CanvasDocument): LegacyPage
     page: {
       width: document.page.width,
       height: document.page.height,
+      ...(document.page.responsiveHeights ? { responsiveHeights: document.page.responsiveHeights } : {}),
       background: document.page.background,
     },
   };

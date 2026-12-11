@@ -674,7 +674,17 @@ export function StudioCanvasWorkspace({
   };
 
   const extendBody = () => {
-    store.apply({ type: "page.resize", height: snapshot.document.page.height + 240 });
+    const currentHeight = activeBreakpoint === "desktop"
+      ? snapshot.document.page.height
+      : snapshot.document.page.responsiveHeights?.[activeBreakpoint] ?? snapshot.document.page.height;
+    store.apply({ type: "page.resize", height: currentHeight + 240, breakpoint: activeBreakpoint });
+  };
+
+  const shrinkBody = () => {
+    const currentHeight = activeBreakpoint === "desktop"
+      ? snapshot.document.page.height
+      : snapshot.document.page.responsiveHeights?.[activeBreakpoint] ?? snapshot.document.page.height;
+    store.apply({ type: "page.resize", height: Math.max(240, currentHeight - 240), breakpoint: activeBreakpoint });
   };
 
   const getNodeConstraints = (node: CanvasDocument["nodes"][string]): InteractionConstraints => {
@@ -1365,6 +1375,16 @@ export function StudioCanvasWorkspace({
                     title="Thêm chiều cao cho Body"
                   >
                     <BsIcon name="plus" className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    className="studio-v2-body-shrink"
+                    data-shrink-body-btn="true"
+                    onClick={shrinkBody}
+                    aria-label="Thu gọn vùng nội dung"
+                    title="Giảm chiều cao trang ở màn hình này"
+                  >
+                    <BsIcon name="dash" className="h-4 w-4" />
                   </button>
                 </div>
                 {selectedBounds && isFreeformSelection && (

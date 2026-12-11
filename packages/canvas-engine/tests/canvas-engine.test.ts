@@ -131,6 +131,13 @@ test("resizes the page height immutably", () => {
   assert.throws(() => applyCanvasOperation(before, { type: "page.resize", height: 0 }));
 });
 
+test("resizes only the active responsive page height when a breakpoint is provided", () => {
+  const before = createEmptyCanvasDocument({ id: "responsive-page-height" });
+  const after = applyCanvasOperation(before, { type: "page.resize", height: 720, breakpoint: "mobile" });
+  assert.equal(after.page.height, 900);
+  assert.equal(after.page.responsiveHeights?.mobile, 720);
+});
+
 test("duplicates complete subtrees with fresh ids and deletes descendants", () => {
   const duplicated = applyCanvasOperation(fixture(), {
     type: "node.duplicate",

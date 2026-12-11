@@ -56,6 +56,7 @@ export interface CanvasNode {
 export interface CanvasPage {
   width: number;
   height: number;
+  responsiveHeights?: Partial<Record<"tablet" | "mobile", number>>;
   background: string;
   contentLayout: FlowContainerLayout;
 }

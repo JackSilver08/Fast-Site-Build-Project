@@ -102,29 +102,6 @@ function framesOverlap(a: FreeformFrame, b: FreeformFrame): boolean {
     && aBounds.y + aBounds.height > bBounds.y;
 }
 
-function stackMobileFrame(node: CanvasDocument["nodes"][string], frame: FreeformFrame, viewportWidth: number, y: number): FreeformFrame {
-  const horizontalPadding = 16;
-  const availableWidth = Math.max(16, viewportWidth - horizontalPadding * 2);
-  const isText = node.type === "Heading" || node.type === "TextBlock" || node.type === "Button" || node.type === "NavLink";
-  const isMedia = node.type === "ImageBlock" || node.type === "VideoBlock";
-  const width = isText || isMedia
-    ? availableWidth
-    : Math.min(availableWidth, Math.max(16, frame.width));
-  const mediaRatio = frame.width > 0 ? frame.height / frame.width : 0.75;
-  const height = isMedia
-    ? Math.max(96, Math.round(width * Math.min(1.25, Math.max(0.45, mediaRatio))))
-    : isText
-      ? Math.max(frame.height, node.type === "Heading" ? 72 : 112)
-      : frame.height;
-  return {
-    ...frame,
-    x: isText || isMedia ? horizontalPadding : Math.max(horizontalPadding, Math.min(frame.x, viewportWidth - width - horizontalPadding)),
-    y,
-    width,
-    height,
-  };
-}
-
 function isLayoutDecoration(node: CanvasDocument["nodes"][string]): boolean {
   return node.type === "ShapeBlock" || node.type === "Divider";
 }
@@ -137,7 +114,10 @@ function autoArrangeResponsiveFrames(
   bodyMinTop: number,
   headerHeight: number,
 ): void {
-  if (breakpoint === "desktop") return;
+  // Mobile remains a freeform canvas. It only receives proportional frame
+  // resolution and header clearance; user-authored positions are never
+  // silently stacked or resized by an auto-layout pass.
+  if (breakpoint !== "tablet") return;
   const rootNodes = document.rootIds
     .map((id) => document.nodes[id])
     .filter((node): node is CanvasDocument["nodes"][string] => Boolean(node && node.layout.mode === "freeform" && node.type !== "HeaderNavbar" && node.type !== "Footer" && node.visible));
@@ -149,16 +129,6 @@ function autoArrangeResponsiveFrames(
       return (aFrame?.y ?? 0) - (bFrame?.y ?? 0) || (aFrame?.x ?? 0) - (bFrame?.x ?? 0);
     });
   if (autoNodes.length === 0) return;
-
-  if (breakpoint === "mobile") {
-    let cursor = Math.max(bodyMinTop + 16, headerHeight + 16);
-    for (const node of autoNodes) {
-      const next = stackMobileFrame(node, frames[node.id]!, viewportWidth, cursor);
-      frames[node.id] = next;
-      cursor = next.y + next.height + 24;
-    }
-    return;
-  }
 
   const occupied = rootNodes
     .filter((node) => !isLayoutDecoration(node) && Boolean(node.responsive?.[breakpoint]))
@@ -202,7 +172,10 @@ export function computeResolvedBodyLayout(input: {
   const headerHeight = Math.max(0, Math.ceil(input.headerHeight ?? 0));
   const footerHeight = Math.max(0, Math.ceil(input.footerHeight ?? 0));
   const viewportWidth = getBreakpointWidth(breakpoint, document.page.width);
-  const configuredBodyHeight = Math.max(240, Math.round(document.page.height - headerHeight - footerHeight));
+  const configuredPageHeight = breakpoint === "desktop"
+    ? document.page.height
+    : document.page.responsiveHeights?.[breakpoint] ?? document.page.height;
+  const configuredBodyHeight = Math.max(240, Math.round(configuredPageHeight - headerHeight - footerHeight));
   const bodyMinTop = breakpoint === "mobile" && headerHeight > 0
     ? headerHeight + MOBILE_HEADER_CLEARANCE
     : 0;

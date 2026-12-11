@@ -73,7 +73,16 @@ test("computeResolvedBodyLayout keeps mobile elements below Header and Footer af
   assert.ok(mobile.bodyHeight >= mobile.maxFreeformBottom, "Body height must cover lowest content before Footer");
 });
 
-test("auto-responsive layout stacks unconfigured mobile content without overlap", () => {
+test("responsive page height overrides are used only by their breakpoint", () => {
+  const document = createEmptyCanvasDocument({ id: "responsive-height", width: 1440, height: 900 });
+  document.page.responsiveHeights = { mobile: 600 };
+  const mobile = computeResolvedBodyLayout({ document, breakpoint: "mobile", headerHeight: 64, footerHeight: 120 });
+  const tablet = computeResolvedBodyLayout({ document, breakpoint: "tablet", headerHeight: 64, footerHeight: 120 });
+  assert.equal(mobile.configuredBodyHeight, 416);
+  assert.equal(tablet.configuredBodyHeight, 716);
+});
+
+test("mobile keeps unconfigured content freeform instead of auto-stacking it", () => {
   const document = createEmptyCanvasDocument({ id: "mobile-stack", width: 1440, height: 900 });
   const image = createFreeformNode({
     id: "image",
@@ -100,14 +109,15 @@ test("auto-responsive layout stacks unconfigured mobile content without overlap"
   const headingFrame = mobile.frames[heading.id]!;
   const paragraphFrame = mobile.frames[paragraph.id]!;
 
-  assert.equal(imageFrame.x, 16);
-  assert.equal(imageFrame.width, 358);
-  assert.ok(headingFrame.y >= imageFrame.y + imageFrame.height + 24);
-  assert.ok(paragraphFrame.y >= headingFrame.y + headingFrame.height + 24);
-  assert.equal(paragraphFrame.width, 358);
+  assert.equal(imageFrame.x, 33);
+  assert.equal(imageFrame.width, 114);
+  assert.equal(headingFrame.x, 222);
+  assert.equal(headingFrame.y, 27);
+  assert.equal(paragraphFrame.y, 49);
+  assert.equal(paragraphFrame.width, 114);
 });
 
-test("mobile auto layout keeps decorative shapes out of the content stack", () => {
+test("mobile keeps decorative shapes and content at their scaled positions", () => {
   const document = createEmptyCanvasDocument({ id: "mobile-decoration", width: 1440, height: 900 });
   const decoration = createFreeformNode({
     id: "shadow",
@@ -134,8 +144,12 @@ test("mobile auto layout keeps decorative shapes out of the content stack", () =
   const imageFrame = mobile.frames[image.id]!;
   const headingFrame = mobile.frames[heading.id]!;
 
-  assert.ok(decorationFrame.y < imageFrame.y + imageFrame.height);
-  assert.ok(headingFrame.y >= imageFrame.y + imageFrame.height + 24);
+  assert.equal(decorationFrame.x, 35);
+  assert.equal(decorationFrame.y, 29);
+  assert.equal(imageFrame.x, 33);
+  assert.equal(imageFrame.y, 27);
+  assert.equal(headingFrame.x, 222);
+  assert.equal(headingFrame.y, 27);
 });
 
 test("auto-responsive tablet layout moves overlapping content below the previous element", () => {

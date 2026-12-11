@@ -16,7 +16,7 @@ export class CanvasOperationError extends Error {
 }
 
 export type CanvasOperation =
-  | { type: "page.resize"; height: number }
+  | { type: "page.resize"; height: number; breakpoint?: Breakpoint }
   | { type: "node.insert"; node: CanvasNode; parentId?: NodeId | null; index?: number }
   | {
       type: "node.update";
@@ -89,7 +89,14 @@ function applyOperation(
       if (!Number.isFinite(operation.height) || operation.height <= 0) {
         throw new CanvasOperationError("Page height must be a finite positive number");
       }
-      next.page.height = operation.height;
+      if (operation.breakpoint && operation.breakpoint !== "desktop") {
+        next.page.responsiveHeights = {
+          ...(next.page.responsiveHeights ?? {}),
+          [operation.breakpoint]: operation.height,
+        };
+      } else {
+        next.page.height = operation.height;
+      }
       break;
     }
     case "node.insert": {

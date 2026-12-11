@@ -125,6 +125,12 @@ export function validateCanvasDocument(document: CanvasDocument): string[] {
   if (!isFiniteNumber(document.page?.height) || document.page.height <= 0) {
     issues.push("page.height must be greater than zero");
   }
+  for (const breakpoint of ["tablet", "mobile"] as const) {
+    const height = document.page?.responsiveHeights?.[breakpoint];
+    if (height !== undefined && (!isFiniteNumber(height) || height <= 0)) {
+      issues.push(`page.responsiveHeights.${breakpoint} must be greater than zero`);
+    }
+  }
   if (typeof document.page?.background !== "string") {
     issues.push("page.background must be a string");
   }

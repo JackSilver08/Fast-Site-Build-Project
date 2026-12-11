@@ -107,6 +107,37 @@ test("auto-responsive layout stacks unconfigured mobile content without overlap"
   assert.equal(paragraphFrame.width, 358);
 });
 
+test("mobile auto layout keeps decorative shapes out of the content stack", () => {
+  const document = createEmptyCanvasDocument({ id: "mobile-decoration", width: 1440, height: 900 });
+  const decoration = createFreeformNode({
+    id: "shadow",
+    type: "ShapeBlock",
+    frame: { x: 128, y: 108, width: 420, height: 280, rotation: 0, zIndex: 0 },
+  });
+  const image = createFreeformNode({
+    id: "image",
+    type: "ImageBlock",
+    frame: { x: 120, y: 100, width: 420, height: 280, rotation: 0, zIndex: 1 },
+  });
+  const heading = createFreeformNode({
+    id: "heading",
+    type: "Heading",
+    frame: { x: 820, y: 100, width: 420, height: 80, rotation: 0, zIndex: 2 },
+  });
+  document.rootIds.push(decoration.id, image.id, heading.id);
+  document.nodes[decoration.id] = decoration;
+  document.nodes[image.id] = image;
+  document.nodes[heading.id] = heading;
+
+  const mobile = computeResolvedBodyLayout({ document, breakpoint: "mobile" });
+  const decorationFrame = mobile.frames[decoration.id]!;
+  const imageFrame = mobile.frames[image.id]!;
+  const headingFrame = mobile.frames[heading.id]!;
+
+  assert.ok(decorationFrame.y < imageFrame.y + imageFrame.height);
+  assert.ok(headingFrame.y >= imageFrame.y + imageFrame.height + 24);
+});
+
 test("auto-responsive tablet layout moves overlapping content below the previous element", () => {
   const document = createEmptyCanvasDocument({ id: "tablet-flow", width: 1440, height: 900 });
   const heading = createFreeformNode({

@@ -125,6 +125,10 @@ function stackMobileFrame(node: CanvasDocument["nodes"][string], frame: Freeform
   };
 }
 
+function isLayoutDecoration(node: CanvasDocument["nodes"][string]): boolean {
+  return node.type === "ShapeBlock" || node.type === "Divider";
+}
+
 function autoArrangeResponsiveFrames(
   document: CanvasDocument,
   breakpoint: Breakpoint,
@@ -138,7 +142,7 @@ function autoArrangeResponsiveFrames(
     .map((id) => document.nodes[id])
     .filter((node): node is CanvasDocument["nodes"][string] => Boolean(node && node.layout.mode === "freeform" && node.type !== "HeaderNavbar" && node.type !== "Footer" && node.visible));
   const autoNodes = rootNodes
-    .filter((node) => !node.responsive?.[breakpoint])
+    .filter((node) => !isLayoutDecoration(node) && !node.responsive?.[breakpoint])
     .sort((a, b) => {
       const aFrame = a.layout.mode === "freeform" ? a.layout.frame : undefined;
       const bFrame = b.layout.mode === "freeform" ? b.layout.frame : undefined;
@@ -157,7 +161,7 @@ function autoArrangeResponsiveFrames(
   }
 
   const occupied = rootNodes
-    .filter((node) => Boolean(node.responsive?.[breakpoint]))
+    .filter((node) => !isLayoutDecoration(node) && Boolean(node.responsive?.[breakpoint]))
     .map((node) => frames[node.id]!)
     .filter(Boolean);
   for (const node of autoNodes) {

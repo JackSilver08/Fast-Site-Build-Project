@@ -171,10 +171,10 @@ export function StudioPageRenderer({
   useIsomorphicLayoutEffect(() => {
     const measureRegions = () => {
       const nextHeader = headerRootIds.length > 0
-        ? Math.ceil(headerRegionRef.current?.getBoundingClientRect().height ?? 0)
+        ? headerRegionRef.current?.offsetHeight ?? 0
         : 0;
       const nextFooter = footerRootIds.length > 0
-        ? Math.ceil(footerRegionRef.current?.getBoundingClientRect().height ?? 0)
+        ? footerRegionRef.current?.offsetHeight ?? 0
         : 0;
       setHeaderHeight((prev) => (Math.abs(prev - nextHeader) >= 1 ? nextHeader : prev));
       setFooterHeight((prev) => (Math.abs(prev - nextFooter) >= 1 ? nextFooter : prev));

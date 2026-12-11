@@ -1,3 +1,4 @@
+import { isNull } from "@builder/db";
 import { NextResponse } from "next/server";
 import {
   and,
@@ -61,7 +62,7 @@ export async function POST(
       .from(documents)
       .innerJoin(projects, eq(documents.projectId, projects.id))
       .where(
-        and(eq(documents.id, documentId), eq(projects.ownerId, user.id))
+        and(eq(documents.id, documentId), eq(projects.ownerId, user.id), isNull(projects.deletedAt))
       );
 
     if (!row) {

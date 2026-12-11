@@ -1,3 +1,4 @@
+import { isNull } from "@builder/db";
 import { createHash, randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
@@ -22,7 +23,7 @@ export async function GET(
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
@@ -64,7 +65,7 @@ export async function POST(
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });

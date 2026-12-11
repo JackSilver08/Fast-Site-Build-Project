@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { db, desc, documents, eq, projects } from "@builder/db";
+import { db, desc, documents, eq, projects, pages, and } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
 import {
   extractProjectContentPreview,
@@ -31,6 +31,7 @@ export default async function HomePage() {
       slug: projects.slug,
       status: projects.status,
       updatedAt: projects.updatedAt,
+      deletedAt: projects.deletedAt,
     })
     .from(projects)
     .where(eq(projects.ownerId, user.id))
@@ -48,8 +49,9 @@ export default async function HomePage() {
         dataJson: documents.dataJson,
       })
       .from(documents)
+      .innerJoin(pages, eq(pages.documentId, documents.id))
       .innerJoin(projects, eq(documents.projectId, projects.id))
-      .where(eq(projects.ownerId, user.id))
+      .where(and(eq(projects.ownerId, user.id), eq(pages.isHome, true)))
       .orderBy(desc(documents.updatedAt));
 
     for (const doc of docRows) {
@@ -65,6 +67,7 @@ export default async function HomePage() {
   const initialProjects: ProjectSummary[] = rows.map((r) => ({
     ...r,
     updatedAt: r.updatedAt.toISOString(),
+    deletedAt: r.deletedAt?.toISOString() ?? null,
     contentPreview: previewByProject.get(r.id),
   }));
 

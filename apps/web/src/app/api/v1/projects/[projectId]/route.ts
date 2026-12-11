@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { and, db, documents, eq, pages, projects } from "@builder/db";
+import { and, db, documents, eq, pages, projects, isNull, isNotNull } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
 
 const ThemePatchSchema = z.object({
@@ -30,7 +30,7 @@ export async function GET(
   const [project] = await db
     .select()
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
@@ -79,7 +79,7 @@ export async function PATCH(
         : {}),
       updatedAt: new Date(),
     })
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)))
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)))
     .returning();
 
   if (!updated) {
@@ -90,23 +90,26 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ projectId: string }> }
 ) {
   const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { projectId } = await context.params;
-  const [deleted] = await db
-    .delete(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)))
-    .returning({ id: projects.id });
-
-  if (!deleted) {
-    return NextResponse.json({ error: "Project not found" }, { status: 404 });
-  }
-
+  const permanent = new URL(req.url).searchParams.get("permanent") === "true";
+  const condition = and(eq(projects.id, projectId), eq(projects.ownerId, user.id), permanent ? isNotNull(projects.deletedAt) : isNull(projects.deletedAt));
+  const [deleted] = permanent
+    ? await db.delete(projects).where(condition).returning({ id: projects.id })
+    : await db.update(projects).set({ deletedAt: new Date() }).where(condition).returning({ id: projects.id });
+  if (!deleted) return NextResponse.json({ error: "Project not found" }, { status: 404 });
   return NextResponse.json({ deletedId: deleted.id });
+}
+
+export async function POST(_req: Request, context: { params: Promise<{ projectId: string }> }) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { projectId } = await context.params;
+  const [restored] = await db.update(projects).set({ deletedAt: null }).where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNotNull(projects.deletedAt))).returning({ id: projects.id });
+  if (!restored) return NextResponse.json({ error: "Project not found" }, { status: 404 });
+  return NextResponse.json({ restoredId: restored.id });
 }

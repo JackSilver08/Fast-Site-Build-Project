@@ -18,6 +18,7 @@ import {
   type FlowEditorTargetOption,
 } from "@builder/registry/puck";
 import { BsIcon } from "@/components/editor/bs-icons";
+import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 
 export interface WorkspacePageItem {
   id: string;
@@ -34,6 +35,7 @@ interface BuilderWorkspaceProps {
   projectName: string;
   initialTheme?: Partial<ThemeTokens>;
   initialPages: WorkspacePageItem[];
+  uiTheme: "winter" | "sakura";
 }
 
 const GOOGLE_FONTS_HREF = `https://fonts.googleapis.com/css2?${GOOGLE_FONT_OPTIONS.map(
@@ -62,8 +64,19 @@ export function BuilderWorkspace({
   projectName,
   initialTheme,
   initialPages,
+  uiTheme,
 }: BuilderWorkspaceProps) {
   const router = useRouter();
+  const [studioTheme, setStudioTheme] = useState(uiTheme);
+  useEffect(() => {
+    const syncTheme = () => setStudioTheme(document.cookie.split("; ").some(item => item === "jetb_auth_theme=sakura") ? "sakura" : "winter");
+    window.addEventListener("focus", syncTheme);
+    return () => window.removeEventListener("focus", syncTheme);
+  }, []);
+  function selectStudioTheme(next: "winter" | "sakura") {
+    setStudioTheme(next);
+    document.cookie = `jetb_auth_theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  }
   const [theme, setTheme] = useState<ThemeTokens>(() => ({
     ...DEFAULT_THEME_TOKENS,
     ...(initialTheme ?? {}),
@@ -719,7 +732,7 @@ export function BuilderWorkspace({
   }, [codeBundle, selectedCodeTab]);
 
   return (
-    <div className="jetb-studio-shell jetb-puck-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-950">
+    <div data-theme={studioTheme} className="jetb-studio-shell jetb-puck-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-950">
       {/* Top Builder Header (compact Canva-like toolbar) */}
       <header className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-3 text-xs text-slate-200">
         <div className="flex min-w-0 items-center gap-2">
@@ -826,6 +839,7 @@ export function BuilderWorkspace({
           <button type="button" disabled={isExporting} onClick={() => void handleExportZip()} className="inline-flex items-center gap-1 rounded-md bg-[#4f75ff] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3d64f5] disabled:opacity-50">
             <BsIcon name="download" className="h-3.5 w-3.5" /> {isExporting ? "Đang xuất..." : "Xuất ZIP"}
           </button>
+          <ThemeSwitcher theme={studioTheme} onChange={selectStudioTheme} />
           <button type="button" onClick={() => setShowAiPanel((prev) => !prev)} className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700">
             <BsIcon name="stars" className="h-3 w-3 text-[#4f75ff]" /> <span className="hidden lg:inline">AI</span>
           </button>

@@ -432,19 +432,57 @@ export function StudioCanvasWorkspace({
   const metricsRef = useRef<StudioPageMetrics>(surfaceMetrics);
   metricsRef.current = surfaceMetrics;
   const [bounds, setBounds] = useState<Record<NodeId, Bounds>>({});
-  const [viewport] = useState({ zoom: 1, panX: 0, panY: 0 });
+  const [renderedHeight, setRenderedHeight] = useState(snapshot.document.page.height);
+  const [zoom, setZoomValue] = useState(1);
+  const [panelsHidden, setPanelsHidden] = useState(false);
+  const viewport = { zoom, panX: 0, panY: 0 };
+  const getInteractionViewport = () => {
+    const rect = renderRootRef.current?.getBoundingClientRect();
+    return { zoom, panX: rect?.left ?? 0, panY: rect?.top ?? 0 };
+  };
+  const changeZoom = (value: number, fit = false) => {
+    const next = Math.max(0.01, Math.min(4, Math.round(value * 100) / 100));
+    const scroller = artboardRef.current;
+    const surface = renderRootRef.current;
+    if (!scroller || !surface || next === zoom) return;
+    const bounds = scroller.getBoundingClientRect();
+    const centerX = bounds.left + scroller.clientWidth / 2;
+    const centerY = bounds.top + scroller.clientHeight / 2;
+    const rect = surface.getBoundingClientRect();
+    const x = (centerX - rect.left) / zoom;
+    const y = (centerY - rect.top) / zoom;
+    setZoomValue(next);
+    requestAnimationFrame(() => {
+      if (fit) { scroller.scrollTo({ left: 0, top: 0 }); return; }
+      const updated = surface.getBoundingClientRect();
+      scroller.scrollLeft += updated.left + x * next - centerX;
+      scroller.scrollTop += updated.top + y * next - centerY;
+    });
+  };
+  const fitCanvas = () => {
+    const scroller = artboardRef.current;
+    if (!scroller) return;
+    const style = getComputedStyle(scroller);
+    const width = scroller.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const height = scroller.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const pageHeight = renderRootRef.current?.offsetHeight || renderedHeight;
+    changeZoom(Math.min(width / surfaceMetrics.viewportWidth, height / pageHeight), true);
+    if (Math.abs(zoom - Math.min(width / surfaceMetrics.viewportWidth, height / pageHeight)) < 0.005) scroller.scrollTo({ left: 0, top: 0 });
+  };
   const transientFrameRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [isUploadingImage, setIsUploadingImage] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: NodeId } | null>(null);
   const [layerPanelOpen, setLayerPanelOpen] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<"layers" | "inspector" | null>(null);
   const [draggedLayerId, setDraggedLayerId] = useState<NodeId | null>(null);
 
   const measureSelection = useCallback(() => {
     const root = renderRootRef.current;
     if (!root) return;
     const surfaceRect = root.getBoundingClientRect();
+    setRenderedHeight((previous) => previous === root.offsetHeight ? previous : root.offsetHeight);
     const next: Record<NodeId, Bounds> = {};
     for (const id of Object.keys(snapshot.document.nodes)) {
       const element = root.querySelector<HTMLElement>(`[data-canvas-id="${CSS.escape(id)}"]`);
@@ -682,7 +720,7 @@ export function StudioCanvasWorkspace({
     }
     if (node.layout.mode === "freeform" && !node.locked) {
       event.currentTarget.setPointerCapture(event.pointerId);
-      controller.pointerDown(id, { x: event.clientX, y: event.clientY }, viewport, {
+      controller.pointerDown(id, { x: event.clientX, y: event.clientY }, getInteractionViewport(), {
         additive,
         ...getNodeConstraints(node),
       });
@@ -693,9 +731,9 @@ export function StudioCanvasWorkspace({
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!controller.isInteracting) return;
-    controller.pointerMove({ x: event.clientX, y: event.clientY }, viewport);
-    if (controller.isResizing) controller.resizeMove({ x: event.clientX, y: event.clientY }, viewport);
-    if (controller.isRotating) controller.rotateMove({ x: event.clientX, y: event.clientY }, viewport, event.shiftKey);
+    controller.pointerMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
+    if (controller.isResizing) controller.resizeMove({ x: event.clientX, y: event.clientY }, getInteractionViewport());
+    if (controller.isRotating) controller.rotateMove({ x: event.clientX, y: event.clientY }, getInteractionViewport(), event.shiftKey);
 
     // Keep pointer feedback on the compositor path. The canonical store is
     // updated only on pointerup, so Puck and the layer tree do not rerender
@@ -740,7 +778,7 @@ export function StudioCanvasWorkspace({
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    controller.resizeStart(selectedId, handle, { x: event.clientX, y: event.clientY }, viewport, getNodeConstraints(selectedNode));
+    controller.resizeStart(selectedId, handle, { x: event.clientX, y: event.clientY }, getInteractionViewport(), getNodeConstraints(selectedNode));
   };
 
   const handleRotateStart = (event: ReactPointerEvent<HTMLElement>) => {
@@ -748,7 +786,7 @@ export function StudioCanvasWorkspace({
     event.preventDefault();
     event.stopPropagation();
     event.currentTarget.setPointerCapture(event.pointerId);
-    controller.rotateStart(selectedId, { x: event.clientX, y: event.clientY }, viewport, getNodeConstraints(selectedNode));
+    controller.rotateStart(selectedId, { x: event.clientX, y: event.clientY }, getInteractionViewport(), getNodeConstraints(selectedNode));
   };
 
   const handleInsertShape = (shapeType: "rectangle" | "circle" | "pill" | "triangle" | "line") => {
@@ -999,11 +1037,13 @@ export function StudioCanvasWorkspace({
   };
 
   return (
-    <div className="studio-v2-workspace">
-      <aside className="studio-v2-layers">
+    <div className={`studio-v2-workspace ${panelsHidden ? "panels-hidden" : ""}`}>
+      <aside id="studio-layers" className={`studio-v2-layers ${mobilePanel === "layers" ? "is-mobile-open" : ""}`}>
         <div className="studio-v2-panel-header">
           <span>Thành phần</span>
-          <BsIcon name="layers" className="h-4 w-4 text-slate-500" />
+          <button type="button" className="studio-v2-panel-toggle" aria-label="Thu gọn hai bảng" title="Thu gọn hai bảng" aria-expanded="true" aria-controls="studio-layers studio-inspector" onClick={() => setPanelsHidden(true)}>
+            <BsIcon name="arrows-fullscreen" className="h-4 w-4" />
+          </button>
         </div>
         <div className="studio-v2-insert-library">
           <div className="studio-v2-library-heading"><span>Hình dạng</span><span>5</span></div>
@@ -1115,7 +1155,15 @@ export function StudioCanvasWorkspace({
       </aside>
 
       <div className="studio-v2-stage">
+        <div className="studio-v2-mobile-controls" data-studio-control>
+          <button type="button" aria-pressed={!panelsHidden && mobilePanel === "layers"} onClick={() => { setMobilePanel(panelsHidden || mobilePanel !== "layers" ? "layers" : null); setPanelsHidden(false); }}>Thành phần</button>
+          <button type="button" aria-pressed={!panelsHidden && mobilePanel === "inspector"} onClick={() => { setMobilePanel(panelsHidden || mobilePanel !== "inspector" ? "inspector" : null); setPanelsHidden(false); }}>Thuộc tính</button>
+          {!panelsHidden && mobilePanel && <button type="button" onClick={() => setMobilePanel(null)}>Đóng</button>}
+        </div>
         <div className="studio-v2-stagebar" data-studio-control>
+          <button type="button" className={`studio-v2-panel-toggle studio-v2-stage-panel-toggle ${mobilePanel === "layers" && !panelsHidden ? "mobile-layers-open" : ""}`} aria-label={panelsHidden ? "Mở rộng hai bảng" : "Thu gọn hai bảng"} title={panelsHidden ? "Mở rộng hai bảng" : "Thu gọn hai bảng"} aria-expanded={!panelsHidden} aria-controls="studio-layers studio-inspector" onClick={() => setPanelsHidden(!panelsHidden)}>
+            <BsIcon name={panelsHidden ? "layout-split" : "arrows-fullscreen"} className="h-4 w-4" />
+          </button>
           <div className="studio-v2-breakpoints" role="group" aria-label="Chế độ màn hình">
             {([
               ["desktop", "Desktop", "display", `${snapshot.document.page.width}px`],
@@ -1136,9 +1184,15 @@ export function StudioCanvasWorkspace({
               </button>
             ))}
           </div>
-          <span className="studio-v2-stagebar-meta" data-body-height={surfaceMetrics.bodyHeight}>
-            Body: {Math.round(surfaceMetrics.bodyHeight)}px
-          </span>
+          <div className="studio-v2-view-controls" role="group" aria-label="Điều khiển hiển thị canvas">
+            <button type="button" onClick={() => changeZoom(zoom - 0.1)} disabled={zoom <= 0.01} aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
+            <select aria-label="Tỷ lệ thu phóng" value={Math.round(zoom * 100)} onChange={(event) => changeZoom(Number(event.target.value) / 100)}>
+              {[...new Set([25, 50, 75, 100, 125, 150, 200, 300, 400, Math.round(zoom * 100)])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value}%</option>)}
+            </select>
+            <button type="button" onClick={() => changeZoom(zoom + 0.1)} disabled={zoom >= 4} aria-label="Phóng to" title="Phóng to">+</button>
+            <button type="button" onClick={fitCanvas}>Vừa khung</button>
+          </div>
+          <span className="studio-v2-stagebar-meta" data-body-height={surfaceMetrics.bodyHeight}>Body: {Math.round(surfaceMetrics.bodyHeight)}px</span>
         </div>
         <div
           ref={artboardRef}
@@ -1166,6 +1220,8 @@ export function StudioCanvasWorkspace({
             }
           }}
         >
+          <div className="studio-v2-scaled-frame" style={{ width: surfaceMetrics.viewportWidth * zoom, height: renderedHeight * zoom }}>
+          <div className="studio-v2-scaled-content" style={{ transform: `scale(${zoom})` }}>
           <StudioPageRenderer
             document={snapshot.document}
             breakpoint={activeBreakpoint}
@@ -1255,6 +1311,8 @@ export function StudioCanvasWorkspace({
               </div>
             )}
           />
+          </div>
+          </div>
         </div>
         <div className="studio-v2-statusbar">
           <span>{snapshot.document.title}</span>
@@ -1328,7 +1386,7 @@ export function StudioCanvasWorkspace({
         )}
       </div>
 
-      <aside className="studio-v2-inspector">
+      <aside id="studio-inspector" className={`studio-v2-inspector ${mobilePanel === "inspector" ? "is-mobile-open" : ""}`}>
         <div className="studio-v2-panel-header"><span>Thuộc tính</span><BsIcon name="sliders" className="h-4 w-4 text-slate-500" /></div>
         {selectedNode && isDesignNode(selectedNode) ? (
           <DesignModal

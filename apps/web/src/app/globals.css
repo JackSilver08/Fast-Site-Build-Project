@@ -656,6 +656,7 @@ body:has(#frame-root) {
 }
 .auth-theme-switch button:hover:not([aria-pressed="true"]) { color: #fff; background: rgba(107, 153, 230, 0.2); }
 .auth-theme-switch button:active { transform: scale(0.92); }
+.auth-theme-switch button:focus-visible { outline: 2px solid #7da3ff; outline-offset: 2px; }
 .auth-theme-switch button[aria-pressed="true"] { color: #fff; }
 .auth-theme-switch button[aria-pressed="false"] svg { transform: scale(0.94); }
 .auth-theme-switch button[aria-pressed="true"] svg { transform: rotate(0deg) scale(1.04); }
@@ -795,7 +796,8 @@ body:has(#frame-root) {
 .sakura-auth-stage .auth-theme-switch { background: rgba(255, 248, 252, 0.88); border-color: #dca7c1; }
 .sakura-auth-stage .auth-theme-switch button { color: #704d67; }
 .sakura-auth-stage .auth-theme-switch button:hover:not([aria-pressed="true"]) { color: #84244f; background: #f7d9e7; }
-.sakura-auth-stage .auth-theme-switch button[aria-pressed="true"] { color: #fff; }
+.sakura-auth-stage .auth-theme-thumb.is-sakura { background: #fad4e5; box-shadow: 0 2px 8px -2px rgba(184, 41, 98, 0.22); }
+.sakura-auth-stage .auth-theme-switch button[aria-pressed="true"] { color: #a3245e; }
 
 .sakura-auth-stage header a > span > span span:first-child { color: #4c3154; }
 .sakura-auth-stage header a > span > span span:last-child { color: #705a72; }
@@ -1107,4 +1109,8 @@ body:has(#frame-root) {
   .studio-header-menu-button { display: inline-flex !important; }
   .studio-header-drawer-backdrop { position: absolute; min-height: 100vh; }
   .studio-header-drawer { position: absolute; top: 0; bottom: auto; min-height: 100vh; }
+}
+
+@media (max-width: 360px) {
+  .jetb-dashboard-brand > span > span:last-child > span:last-child { display: none; }
 }

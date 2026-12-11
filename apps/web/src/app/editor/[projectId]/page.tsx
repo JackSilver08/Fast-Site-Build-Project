@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import type { Data } from "@puckeditor/core";
 import type { ThemeTokens } from "@builder/registry";
-import { and, asc, db, desc, documents, eq, pages, projects } from "@builder/db";
+import { and, asc, db, desc, documents, eq, pages, projects, isNull } from "@builder/db";
 import { getCurrentUser } from "@/lib/auth";
 import {
   BuilderWorkspace,
@@ -29,7 +30,7 @@ export default async function EditorPage({
     const [firstProject] = await db
       .select({ id: projects.id })
       .from(projects)
-      .where(eq(projects.ownerId, user.id))
+      .where(and(eq(projects.ownerId, user.id), isNull(projects.deletedAt)))
       .orderBy(desc(projects.updatedAt));
 
     if (firstProject) {
@@ -41,7 +42,7 @@ export default async function EditorPage({
   const [project] = await db
     .select()
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     redirect("/");
@@ -100,6 +101,7 @@ export default async function EditorPage({
     <BuilderWorkspace
       projectId={project.id}
       projectName={project.name}
+      uiTheme={(await cookies()).get("jetb_auth_theme")?.value === "sakura" ? "sakura" : "winter"}
       initialTheme={project.themeJson as Partial<ThemeTokens> | undefined}
       initialPages={initialPages}
     />

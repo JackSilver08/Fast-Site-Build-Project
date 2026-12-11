@@ -1,3 +1,4 @@
+import { isNull } from "@builder/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -40,7 +41,7 @@ export async function PUT(
       .from(documents)
       .innerJoin(projects, eq(documents.projectId, projects.id))
       .where(
-        and(eq(documents.id, documentId), eq(projects.ownerId, user.id))
+        and(eq(documents.id, documentId), eq(projects.ownerId, user.id), isNull(projects.deletedAt))
       );
 
     if (!row) {

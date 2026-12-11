@@ -15,13 +15,13 @@ import {
   Flower2,
   KeyRound,
   Mail,
-  Moon,
   User,
 } from "lucide-react";
 import { FrostedIceFrame, WinterSnowBackdrop } from "./WinterSnowBackdrop";
 import { ConstructionScene } from "./ConstructionScene";
 import { OrbitFeatureBadges } from "./OrbitFeatureBadges";
 import { JetBBrandMark } from "./JetBBrandMark";
+import { ThemeSwitcher } from "./ThemeSwitcher";
 import { SakuraSceneCanvas } from "./SakuraSceneCanvas";
 
 interface AuthScreenProps {
@@ -275,30 +275,7 @@ export function AuthScreen({ mode, initialTheme = "winter", preview = false }: A
         >
           <JetBBrandMark theme={theme} />
         </Link>
-        <div className="auth-theme-switch" role="group" aria-label="Chủ đề giao diện">
-          <span
-            aria-hidden="true"
-            className={`auth-theme-thumb${isSakura ? " is-sakura" : ""}`}
-          />
-          <button
-            type="button"
-            title="Đêm Bắc Cực"
-            aria-label="Chủ đề Đêm Bắc Cực"
-            aria-pressed={!isSakura}
-            onClick={() => selectTheme("winter")}
-          >
-            <Moon size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            title="Hoa anh đào"
-            aria-label="Chủ đề Hoa anh đào"
-            aria-pressed={isSakura}
-            onClick={() => selectTheme("sakura")}
-          >
-            <Flower2 size={16} aria-hidden="true" />
-          </button>
-        </div>
+        <ThemeSwitcher theme={theme} onChange={selectTheme} />
       </header>
 
       {preview && <div className="sakura-preview-tools">

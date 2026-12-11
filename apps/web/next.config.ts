@@ -13,7 +13,7 @@ if (envPath && typeof process.loadEnvFile === "function") {
 const nextConfig: NextConfig = {
   output: "standalone",
   devIndicators: false,
-  serverExternalPackages: ["tailwindcss", "sharp"],
+  serverExternalPackages: ["tailwindcss", "sharp", "playwright-core"],
   transpilePackages: [
     "@builder/db",
     "@builder/registry",

@@ -15,11 +15,9 @@ import {
   FolderKanban,
   Home,
   LayoutGrid,
-  LayoutTemplate,
   List,
   Loader2,
   LogOut,
-  Moon,
   Pencil,
   Plus,
   Rocket,
@@ -33,13 +31,13 @@ import type { AuthUser } from "@/lib/auth";
 import {
   filterAndSortProjects,
   formatProjectDate,
-  getProjectPreviewMeta,
   type JetBTheme,
   type ProjectContentPreview,
   type ProjectSortKey,
   type TemplateKey,
 } from "@/lib/studio-helpers";
 import { JetBBrandMark } from "./JetBBrandMark";
+import { SakuraFlowerIcon, ThemeSwitcher } from "./ThemeSwitcher";
 import {
   HeroAuroraSky,
   HeroWinterConstructionArt,
@@ -53,22 +51,9 @@ export interface ProjectSummary {
   status: string;
   updatedAt: string;
   contentPreview?: ProjectContentPreview;
+  deletedAt?: string | null;
 }
 
-/** Crisp 5-petal cherry blossom glyph readable at 14px–16px (replaces busy Lucide Flower2 at small sizes). */
-function SakuraFlowerIcon({ className = "h-4 w-4" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M12 2.2c1.25 0 2.6 1.55 2.6 3.55 0 1.48-.88 2.95-2.05 3.85-.34.26-.76.26-1.1 0C10.28 8.7 9.4 7.23 9.4 5.75 9.4 3.75 10.75 2.2 12 2.2Zm8.95 6.45c.38 1.18-.65 2.95-2.55 3.57-1.42.46-3.08.1-4.3-.72-.35-.24-.48-.64-.35-1.05.48-1.4 1.58-2.67 3-3.13 1.9-.62 3.82.15 4.2 1.33Zm-3.42 10.5c-1.02.74-3.02.31-4.2-1.31-.88-1.2-1.04-2.9-.62-4.32.12-.4.46-.65.88-.65 1.48 0 3.04.64 3.92 1.85 1.18 1.62 1.03 3.69.02 4.43Zm-11.06 0c-1.01-.74-1.16-2.81.02-4.43.88-1.21 2.44-1.85 3.92-1.85.42 0 .76.25.88.65.42 1.42.26 3.12-.62 4.32-1.18 1.62-3.18 2.05-4.2 1.31Zm-3.42-10.5c.38-1.18 2.3-1.95 4.2-1.33 1.42.46 2.52 1.73 3 3.13.13.41 0 .81-.35 1.05-1.22.82-2.88 1.18-4.3.72-1.9-.62-2.93-2.39-2.55-3.57Z" />
-      <circle cx="12" cy="12" r="2.05" fill="currentColor" opacity="0.55" />
-    </svg>
-  );
-}
 
 interface CanvaHomeDashboardProps {
   user: AuthUser;
@@ -76,7 +61,7 @@ interface CanvaHomeDashboardProps {
   initialTheme?: JetBTheme;
 }
 
-type DashboardTab = "home" | "projects" | "templates";
+type DashboardTab = "home" | "projects" | "templates" | "trash";
 
 const STARTER_TEMPLATES: Array<{
   key: TemplateKey;
@@ -270,184 +255,34 @@ function TemplateThumbnail({
   );
 }
 
-const BLOCK_TYPE_LABELS: Record<string, string> = {
-  HeroSection: "Hero",
-  FeaturesSection: "Tính năng",
-  ContactForm: "Liên hệ",
-  Heading: "Tiêu đề",
-  TextBlock: "Văn bản",
-};
+function ProjectThumbnail({ project }: { project: ProjectSummary; theme: JetBTheme }) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [imageUrl, setImageUrl] = useState(`/api/v1/projects/${project.id}/thumbnail`);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hasContent = Boolean(project.contentPreview?.sectionCount);
 
-function ProjectThumbnail({
-  project,
-  theme,
-}: {
-  project: ProjectSummary;
-  theme: JetBTheme;
-}) {
-  const isSakura = theme === "sakura";
-  const meta = getProjectPreviewMeta(`${project.id}:${project.name}`, theme);
-  const preview = project.contentPreview;
-  const hasRealContent = Boolean(preview && preview.sectionCount > 0);
-
-  /* Sakura light mode uses a single clean flat surface (no nested bordered card or harsh horizontal divider) */
-  if (isSakura) {
-    return (
-      <div
-        aria-hidden="true"
-        className="relative flex aspect-[16/9] w-full flex-col justify-between overflow-hidden px-3.5 pt-3 pb-2 transition-colors duration-300"
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#b0869c]/75" />
-            <span className="h-1.5 w-1.5 rounded-full bg-[#b0869c]/50" />
-            <span className="h-1.5 w-1.5 rounded-full bg-[#b0869c]/35" />
-          </div>
-          <span className="max-w-[70%] truncate rounded-full bg-[#f5e8ef] px-2.5 py-0.5 text-[10px] font-medium text-[#75596c]">
-            /{project.slug}
-          </span>
-        </div>
-
-        {hasRealContent && preview ? (
-          <>
-            <div className="my-auto space-y-1 py-1.5">
-              <div className="line-clamp-1 text-[13px] font-bold leading-snug text-[#2e1730]">
-                {preview.headline ?? project.name}
-              </div>
-              {preview.subheadline && (
-                <p className="line-clamp-2 text-[10.5px] leading-relaxed text-[#6b5268]">
-                  {preview.subheadline}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              {preview.ctaText ? (
-                <span
-                  className="max-w-[54%] truncate rounded-full px-2.5 py-0.5 text-[9.5px] font-semibold"
-                  style={{
-                    backgroundImage: `linear-gradient(90deg, ${meta.accentFrom}, ${meta.accentTo})`,
-                    color: meta.chipColor,
-                  }}
-                >
-                  {preview.ctaText}
-                </span>
-              ) : (
-                <span className="h-2 w-12 rounded-full bg-[var(--jetb-border)]" />
-              )}
-
-              <div className="flex items-center gap-1">
-                {preview.blockTypes.slice(0, 2).map((bt, idx) => (
-                  <span
-                    key={`${bt}-${idx}`}
-                    className="rounded-md bg-[#f5e9f0] px-1.5 py-0.5 text-[9px] font-medium text-[#72576b]"
-                  >
-                    {BLOCK_TYPE_LABELS[bt] ?? bt}
-                  </span>
-                ))}
-                {preview.sectionCount > 2 && (
-                  <span className="text-[9px] font-semibold text-[#7b5f73]">
-                    +{preview.sectionCount - 2}
-                  </span>
-                )}
-              </div>
-            </div>
-          </>
-        ) : (
-          <div className="my-2 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-thumb-blank-bg)] px-3 text-center">
-            <span className="text-[11px] font-semibold text-[var(--jetb-text)]">
-              {preview ? "Trang trống" : project.name}
-            </span>
-            <span className="mt-0.5 text-[9.5px] text-[var(--jetb-text-muted)]">
-              {preview
-                ? "Chưa có khối nội dung — mở Editor để thiết kế"
-                : "Mở Editor để xem & chỉnh sửa"}
-            </span>
-          </div>
-        )}
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (!hasContent || !containerRef.current) return;
+    let cancelled = false;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry?.isIntersecting) return;
+      observer.disconnect();
+      void fetch(`/api/v1/projects/${project.id}/thumbnail`, { method: "POST" })
+        .then(response => {
+          if (!response.ok) throw new Error();
+          if (!cancelled) { setFailed(false); setImageUrl(`/api/v1/projects/${project.id}/thumbnail?t=${Date.now()}`); }
+        })
+        .catch(() => { if (!cancelled) setFailed(true); });
+    }, { rootMargin: "300px" });
+    observer.observe(containerRef.current);
+    return () => { cancelled = true; observer.disconnect(); };
+  }, [project.id, project.updatedAt, hasContent]);
 
   return (
-    <div
-      aria-hidden="true"
-      className="relative aspect-[16/9] w-full overflow-hidden border-b border-[var(--jetb-border)] bg-[var(--jetb-thumb-bg)] transition-colors duration-300"
-      style={{
-        backgroundImage: `radial-gradient(ellipse 85% 75% at 88% 12%, ${meta.surfaceTint}, transparent 72%)`,
-      }}
-    >
-      <div className="flex h-full flex-col justify-between p-3">
-        {/* Mini Browser Bar showing real slug + real block count */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-slate-400/70" />
-            <span className="h-1.5 w-1.5 rounded-full bg-slate-400/50" />
-            <span className="h-1.5 w-1.5 rounded-full bg-slate-400/35" />
-          </div>
-          <span className="max-w-[68%] truncate rounded-full border border-[var(--jetb-border)] bg-[var(--jetb-thumb-slug-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--jetb-text-muted)]">
-            /{project.slug}
-          </span>
-        </div>
-
-        {/* Truthful miniature preview rendered from real saved Puck document content */}
-        {hasRealContent && preview ? (
-          <div className="mt-2 flex flex-1 flex-col justify-between overflow-hidden rounded-lg border border-[var(--jetb-border)] bg-[var(--jetb-thumb-card-bg)] p-2.5 shadow-sm transition-transform duration-200 group-hover:scale-[1.015] motion-reduce:transform-none">
-            <div className="space-y-1">
-              <div className="line-clamp-1 text-[11.5px] font-bold leading-snug text-[var(--jetb-text-heading)]">
-                {preview.headline ?? project.name}
-              </div>
-              {preview.subheadline && (
-                <p className="line-clamp-2 text-[9.5px] leading-relaxed text-[var(--jetb-text-secondary)]">
-                  {preview.subheadline}
-                </p>
-              )}
-            </div>
-
-            <div className="mt-2 flex items-center justify-between gap-2 pt-1">
-              {preview.ctaText ? (
-                <span
-                  className="max-w-[54%] truncate rounded-full px-2 py-0.5 text-[9px] font-semibold text-white"
-                  style={{
-                    backgroundImage: `linear-gradient(90deg, ${meta.accentFrom}, ${meta.accentTo})`,
-                  }}
-                >
-                  {preview.ctaText}
-                </span>
-              ) : (
-                <span className="h-2 w-12 rounded-full bg-[var(--jetb-border)]" />
-              )}
-
-              <div className="flex items-center gap-1">
-                {preview.blockTypes.slice(0, 2).map((bt, idx) => (
-                  <span
-                    key={`${bt}-${idx}`}
-                    className="rounded border border-[var(--jetb-border)] bg-[var(--jetb-thumb-chip-bg)] px-1.5 py-0.5 text-[8.5px] font-medium text-[var(--jetb-text-muted)]"
-                  >
-                    {BLOCK_TYPE_LABELS[bt] ?? bt}
-                  </span>
-                ))}
-                {preview.sectionCount > 2 && (
-                  <span className="text-[8.5px] font-medium text-[var(--jetb-text-muted)]">
-                    +{preview.sectionCount - 2}
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="mt-2 flex flex-1 flex-col items-center justify-center rounded-lg border border-dashed border-[var(--jetb-border-strong)] bg-[var(--jetb-thumb-blank-bg)] px-3 text-center">
-            <span className="text-[11px] font-semibold text-[var(--jetb-text)]">
-              {preview ? "Trang trống" : project.name}
-            </span>
-            <span className="mt-0.5 text-[9.5px] text-[var(--jetb-text-muted)]">
-              {preview
-                ? "Chưa có khối nội dung — mở Editor để thiết kế"
-                : "Mở Editor để xem & chỉnh sửa"}
-            </span>
-          </div>
-        )}
-      </div>
+    <div ref={containerRef} className="relative aspect-video overflow-hidden bg-[var(--jetb-thumb-bg)]" aria-hidden="true">
+      {hasContent && <img src={imageUrl} alt="" loading="lazy" className={`h-full w-full object-cover ${loaded ? "" : "opacity-0"}`} onLoad={() => setLoaded(true)} onError={() => setLoaded(false)} />}
+      {!loaded && <div className="absolute inset-0 flex items-center justify-center p-4 text-center text-sm text-[var(--jetb-text-muted)]">{!hasContent ? "Chưa có nội dung xem trước" : failed ? "Không thể tạo ảnh xem trước" : "Đang tạo ảnh xem trước…"}</div>}
     </div>
   );
 }
@@ -468,7 +303,9 @@ export function CanvaHomeDashboard({
   const transitionSeqRef = useRef(0);
   const isSakura = theme === "sakura";
 
-  const [projects, setProjects] = useState<ProjectSummary[]>(initialProjects);
+  const [allProjects, setProjects] = useState<ProjectSummary[]>(initialProjects);
+  const projects = allProjects.filter((project) => !project.deletedAt);
+  const trashedProjects = allProjects.filter((project) => project.deletedAt);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState<ProjectSortKey>("updated_desc");
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
@@ -698,11 +535,11 @@ export function CanvaHomeDashboard({
         });
         return;
       }
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setProjects((prev) => prev.map((p) => p.id === projectId ? { ...p, deletedAt: new Date().toISOString() } : p));
       setConfirmDeleteId(null);
       setProjectFeedback({
         type: "success",
-        message: `Đã xóa dự án "${projectName}".`,
+        message: `Đã chuyển dự án "${projectName}" vào thùng rác.`,
       });
     } catch {
       setProjectFeedback({
@@ -712,6 +549,20 @@ export function CanvaHomeDashboard({
     } finally {
       setDeletingProjectId(null);
     }
+  }
+
+  async function updateTrash(project: ProjectSummary, permanent: boolean) {
+    setProjectFeedback(null);
+    setDeletingProjectId(project.id);
+    try {
+      const response = await fetch(`/api/v1/projects/${project.id}${permanent ? "?permanent=true" : ""}`, { method: permanent ? "DELETE" : "POST" });
+      if (!response.ok) throw new Error();
+      setProjects(previous => permanent ? previous.filter(item => item.id !== project.id) : previous.map(item => item.id === project.id ? { ...item, deletedAt: null } : item));
+      setConfirmDeleteId(null);
+      setProjectFeedback({ type: "success", message: permanent ? `Đã xóa vĩnh viễn "${project.name}".` : `Đã khôi phục "${project.name}".` });
+    } catch {
+      setProjectFeedback({ type: "error", message: "Không thể thực hiện. Vui lòng thử lại." });
+    } finally { setDeletingProjectId(null); }
   }
 
   async function commitCardRename(projectId: string, originalName: string) {
@@ -812,16 +663,17 @@ export function CanvaHomeDashboard({
     { key: "home", label: "Trang chủ", mobileLabel: "Trang chủ", icon: Home },
     {
       key: "projects",
-      label: "Dự án",
+      label: "Dự án của tôi",
       mobileLabel: "Dự án",
       icon: FolderKanban,
       count: projects.length,
     },
     {
-      key: "templates",
-      label: "Mẫu khởi đầu",
-      mobileLabel: "Mẫu",
-      icon: LayoutTemplate,
+      key: "trash",
+      label: "Dự án đã xóa",
+      mobileLabel: "Đã xóa",
+      icon: Trash2,
+      count: trashedProjects.length,
     },
   ];
 
@@ -960,7 +812,7 @@ export function CanvaHomeDashboard({
 
         {/* Top Header */}
         <header
-          className={`sticky top-0 z-30 flex h-[60px] items-center justify-between gap-3 px-4 backdrop-blur-md transition-colors duration-300 sm:px-7 lg:px-8 xl:px-10 ${
+          className={`jetb-dashboard-header sticky top-0 z-30 flex h-[60px] items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4 backdrop-blur-md transition-colors duration-300 sm:px-7 lg:px-8 xl:px-10 ${
             activeTab === "home"
               ? "border-b border-[var(--jetb-border-subtle)] bg-[var(--jetb-header-home-bg)]"
               : "border-b border-[var(--jetb-border)] bg-[var(--jetb-header-solid-bg)]"
@@ -971,7 +823,7 @@ export function CanvaHomeDashboard({
             <button
               type="button"
               onClick={() => setActiveTab("home")}
-              className="rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
+              className="jetb-dashboard-brand rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--jetb-focus-ring)]"
             >
               <JetBBrandMark theme={theme} />
             </button>
@@ -1014,46 +866,14 @@ export function CanvaHomeDashboard({
               </div>
             ) : (
               <div className="text-sm font-medium text-[var(--jetb-text-secondary)]">
-                Thư viện mẫu khởi đầu
+                {activeTab === "trash" ? "Dự án đã xóa" : "Thư viện mẫu khởi đầu"}
               </div>
             )}
           </div>
 
           {/* Right Header Actions */}
-          <div className="flex items-center gap-3">
-            {/* Dual-theme switcher synced with /login via jetb_auth_theme cookie */}
-            <div
-              className="auth-theme-switch shrink-0"
-              role="group"
-              aria-label="Chủ đề giao diện"
-            >
-              <span
-                aria-hidden="true"
-                className={`auth-theme-thumb${isSakura ? " is-sakura" : ""}`}
-              />
-              <button
-                type="button"
-                title="Đêm Bắc Cực"
-                aria-label="Chủ đề Đêm Bắc Cực"
-                aria-pressed={!isSakura}
-                onClick={() => selectTheme("winter")}
-              >
-                <Moon
-                  size={15}
-                  fill={isSakura ? "currentColor" : "none"}
-                  aria-hidden="true"
-                />
-              </button>
-              <button
-                type="button"
-                title="Hoa anh đào"
-                aria-label="Chủ đề Hoa anh đào"
-                aria-pressed={isSakura}
-                onClick={() => selectTheme("sakura")}
-              >
-                <SakuraFlowerIcon className="h-4 w-4" />
-              </button>
-            </div>
+          <div className="flex items-center gap-1.5 sm:gap-3">
+            <ThemeSwitcher theme={theme} onChange={selectTheme} />
 
             <span
               aria-hidden="true"
@@ -1433,6 +1253,23 @@ export function CanvaHomeDashboard({
             </section>
           )}
 
+          {activeTab === "trash" && (
+            <section className="space-y-5" aria-labelledby="trash-heading">
+              <div><h2 id="trash-heading" className="text-lg font-bold text-[var(--jetb-text-heading)]">Dự án đã xóa</h2><p className="mt-1 text-sm text-[var(--jetb-text-muted)]">Dự án được giữ tại đây cho đến khi bạn xóa vĩnh viễn.</p></div>
+              {projectFeedback && <p role="status" className="text-sm text-[var(--jetb-text)]">{projectFeedback.message}</p>}
+              {trashedProjects.length === 0 ? <p className="rounded-2xl border border-dashed border-[var(--jetb-border)] p-10 text-center text-sm text-[var(--jetb-text-muted)]">Chưa có dự án đã xóa.</p> : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {trashedProjects.map(project => <article key={project.id} className="overflow-hidden rounded-2xl border border-[var(--jetb-border)] bg-[var(--jetb-surface-card)]">
+                    <ProjectThumbnail project={project} theme={theme} />
+                    <div className="space-y-3 p-4"><div><h3 className="font-semibold text-[var(--jetb-text-heading)]">{project.name}</h3><p className="mt-1 text-xs text-[var(--jetb-text-muted)]">Đã xóa: {formatProjectDate(project.deletedAt!)}</p></div>
+                      {confirmDeleteId === project.id ? <div className="space-y-2"><p className="text-sm text-[var(--jetb-danger-text)]">Xóa vĩnh viễn dự án và toàn bộ nội dung? Không thể hoàn tác.</p><div className="flex gap-2"><button type="button" onClick={() => setConfirmDeleteId(null)} className="min-h-10 rounded-lg px-3 text-sm text-[var(--jetb-text)]">Hủy</button><button type="button" disabled={deletingProjectId === project.id} onClick={() => void updateTrash(project, true)} className="min-h-10 rounded-lg bg-red-600 px-3 text-sm font-semibold text-white disabled:opacity-50">Xóa vĩnh viễn</button></div></div> : <div className="flex gap-2"><button type="button" disabled={deletingProjectId === project.id} onClick={() => void updateTrash(project, false)} className="min-h-10 rounded-lg bg-[var(--jetb-btn-secondary-bg)] px-3 text-sm font-semibold text-[var(--jetb-btn-secondary-text)]">Khôi phục</button><button type="button" onClick={() => setConfirmDeleteId(project.id)} className="min-h-10 rounded-lg px-3 text-sm text-[var(--jetb-danger-text)]">Xóa vĩnh viễn</button></div>}
+                    </div>
+                  </article>)}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* PROJECTS SECTION */}
           {(activeTab === "home" || activeTab === "projects") && (
             <section aria-labelledby="projects-heading" className="space-y-3">
@@ -1694,7 +1531,7 @@ export function CanvaHomeDashboard({
                           {isConfirmingDelete ? (
                             <>
                               <span className="text-xs text-[var(--jetb-danger-text)]">
-                                Xóa dự án này?
+                                Chuyển vào thùng rác?
                               </span>
                               <button
                                 type="button"
@@ -1858,7 +1695,7 @@ export function CanvaHomeDashboard({
                           {isConfirmingDelete ? (
                             <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--jetb-danger-border)] bg-[var(--jetb-danger-bg)] px-3 py-2">
                               <span className="text-xs font-medium text-[var(--jetb-danger-text)]">
-                                Xóa vĩnh viễn?
+                                Chuyển vào thùng rác?
                               </span>
                               <div className="flex items-center gap-1.5">
                                 <button

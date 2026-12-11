@@ -1,3 +1,4 @@
+import { isNull } from "@builder/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -38,7 +39,7 @@ export async function GET(
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
@@ -75,7 +76,7 @@ export async function POST(
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });
@@ -238,7 +239,7 @@ export async function DELETE(
   const [project] = await db
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id)));
+    .where(and(eq(projects.id, projectId), eq(projects.ownerId, user.id), isNull(projects.deletedAt)));
 
   if (!project) {
     return NextResponse.json({ error: "Project not found" }, { status: 404 });

@@ -58,3 +58,11 @@ pnpm dev
 Truy cập:
 - Web App: `http://localhost:3000`
 - MinIO Console: `http://localhost:9001` (`minioadmin` / `minioadmin123`)
+
+### Nâng cấp cơ sở dữ liệu cho thùng rác
+
+Với cơ sở dữ liệu JetB đã có, chạy `packages/db/migrations/0001_project_trash.sql` một lần bằng công cụ PostgreSQL trước khi chạy mã mới. Cột `deleted_at` giữ dự án trong thùng rác đến khi người dùng xóa vĩnh viễn. Cơ sở dữ liệu mới có thể tiếp tục dùng `pnpm db:push`.
+
+### Ảnh xem trước dự án
+
+Trên cơ sở dữ liệu đã có, chạy thêm `packages/db/migrations/0002_project_thumbnails.sql`. Máy chạy web cần cài Chromium hoặc Chrome; đặt `CHROMIUM_PATH` nếu chương trình không ở đường dẫn thông dụng. Dockerfile web đã cài Chromium. Ảnh WebP được tạo khi thẻ dự án xuất hiện, lưu riêng theo quyền chủ sở hữu và cập nhật khi dữ liệu đã lưu thay đổi.

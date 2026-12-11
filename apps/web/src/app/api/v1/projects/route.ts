@@ -6,6 +6,8 @@ import {
   documents,
   documentVersions,
   eq,
+  and,
+  isNull,
   pages,
   projects,
 } from "@builder/db";
@@ -297,7 +299,7 @@ export async function GET() {
   const rows = await db
     .select()
     .from(projects)
-    .where(eq(projects.ownerId, user.id))
+    .where(and(eq(projects.ownerId, user.id), isNull(projects.deletedAt)))
     .orderBy(desc(projects.updatedAt));
 
   return NextResponse.json({ projects: rows });

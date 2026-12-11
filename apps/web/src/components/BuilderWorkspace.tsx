@@ -18,6 +18,7 @@ import {
   type FlowEditorTargetOption,
 } from "@builder/registry/puck";
 import { BsIcon } from "@/components/editor/bs-icons";
+import { CodeWorkspace, type CodeWorkspaceFile } from "@/components/editor/CodeWorkspace";
 import { ThemeSwitcher } from "@/components/ThemeSwitcher";
 
 export interface WorkspacePageItem {
@@ -721,15 +722,19 @@ export function BuilderWorkspace({
     [activePreviewData, activePreviewPage.documentId, activePreviewPage.title],
   );
 
-  const activeCodeText = useMemo(() => {
-    if (!codeBundle) return "";
-    if (selectedCodeTab === "css/style.css") return codeBundle.css;
-    if (selectedCodeTab === "js/main.js") return codeBundle.js;
-    const found = codeBundle.htmlFiles.find(
-      (f) => f.filePath === selectedCodeTab
-    );
-    return found?.html ?? "";
-  }, [codeBundle, selectedCodeTab]);
+  const codeFiles = useMemo<CodeWorkspaceFile[]>(() => {
+    if (!codeBundle) return [];
+    return [
+      ...codeBundle.htmlFiles.map((file) => ({
+        path: file.filePath,
+        content: file.html,
+        kind: "html" as const,
+        title: file.title,
+      })),
+      { path: "css/style.css", content: codeBundle.css, kind: "css" as const },
+      { path: "js/main.js", content: codeBundle.js, kind: "javascript" as const },
+    ];
+  }, [codeBundle]);
 
   return (
     <div data-theme={studioTheme} className="jetb-studio-shell jetb-puck-shell flex h-screen w-screen flex-col overflow-hidden bg-slate-950">
@@ -895,30 +900,23 @@ export function BuilderWorkspace({
             </div>
           )}
           {viewMode === "code" && (
-            <div className="flex h-full flex-col bg-slate-950 text-slate-200">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {codeBundle?.htmlFiles.map((hf) => <button key={hf.filePath} type="button" onClick={() => setSelectedCodeTab(hf.filePath)} className={`rounded-md px-3 py-1 text-xs font-medium ${selectedCodeTab === hf.filePath ? "bg-[#4f75ff] text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>{hf.filePath}</button>)}
-                  <button type="button" onClick={() => setSelectedCodeTab("css/style.css")} className={`rounded-md px-3 py-1 text-xs font-medium ${selectedCodeTab === "css/style.css" ? "bg-[#4f75ff] text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>css/style.css</button>
-                  <button type="button" onClick={() => setSelectedCodeTab("js/main.js")} className={`rounded-md px-3 py-1 text-xs font-medium ${selectedCodeTab === "js/main.js" ? "bg-[#4f75ff] text-white" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`}>js/main.js</button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button type="button" disabled={isLoadingCode} onClick={() => void openCodeView()} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"><BsIcon name="arrow-clockwise" className={`h-3.5 w-3.5 ${isLoadingCode ? "animate-spin" : ""}`} /> Biên dịch lại</button>
-                  <button type="button" onClick={() => { void navigator.clipboard.writeText(activeCodeText); setCopiedTab(true); setTimeout(() => setCopiedTab(false), 1800); }} className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-3 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700">
-                    {copiedTab ? <><BsIcon name="check" className="h-3.5 w-3.5 text-emerald-400" /> Đã chép</> : <><BsIcon name="clipboard" className="h-3.5 w-3.5" /> Sao chép</>}
-                  </button>
-                </div>
-              </div>
-              <div className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-slate-200">
-                {isLoadingCode ? <div className="text-slate-400">Đang biên dịch mã nguồn HTML / CSS / JavaScript...</div> : codeError ? (
-                  <div className="space-y-3 rounded-xl border border-red-500/40 bg-red-950/40 p-4 text-red-200">
-                    <div className="font-semibold">Không thể biên dịch mã nguồn:</div>
-                    <pre className="whitespace-pre-wrap break-words text-[11px] text-red-300">{codeError}</pre>
-                    <button type="button" onClick={() => void openCodeView()} className="rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500">Thử biên dịch lại</button>
-                  </div>
-                ) : <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-800 bg-slate-900 p-4"><code>{activeCodeText}</code></pre>}
-              </div>
-            </div>
+            <CodeWorkspace
+              files={codeFiles}
+              activePath={selectedCodeTab}
+              onSelectFile={setSelectedCodeTab}
+              loading={isLoadingCode}
+              error={codeError}
+              copied={copiedTab}
+              onRebuild={() => void openCodeView()}
+              onCopy={() => {
+                const file = codeFiles.find((item) => item.path === selectedCodeTab) ?? codeFiles[0];
+                if (!file) return;
+                void navigator.clipboard.writeText(file.content);
+                setCopiedTab(true);
+                setTimeout(() => setCopiedTab(false), 1800);
+              }}
+              onRetry={() => void openCodeView()}
+            />
           )}
         </div>
         {showAiPanel && (

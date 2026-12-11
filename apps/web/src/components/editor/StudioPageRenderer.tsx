@@ -298,11 +298,15 @@ export function StudioPageRenderer({
       ref={assignSurfaceRef}
       data-studio-page-surface
       data-preview-page-root={mode === "preview" ? "true" : undefined}
+      data-studio-animations={mode === "preview" && theme?.animationsEnabled ? "fade" : undefined}
       data-breakpoint={breakpoint}
       data-render-mode={mode}
       style={surfaceStyle}
       className={className}
     >
+      {mode === "preview" && theme?.animationsEnabled && (
+        <style>{`@keyframes studio-fade-in { from { opacity: 0; } to { opacity: 1; } } [data-studio-page-surface][data-studio-animations="fade"] [data-studio-region] > * { animation: studio-fade-in 520ms cubic-bezier(.22,1,.36,1) both; } @media (prefers-reduced-motion: reduce) { [data-studio-page-surface][data-studio-animations="fade"] [data-studio-region] > * { animation: none; } }`}</style>
+      )}
       <FreeformParentProvider value={{ isFreeformParent: false, frameId: null }}>
         {headerRootIds.length > 0 && (
           <div

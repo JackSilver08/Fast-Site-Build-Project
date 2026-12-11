@@ -417,6 +417,8 @@ export function StudioCanvasWorkspace({
   pages,
   targets,
   theme,
+  animationsEnabled = false,
+  onAnimationsChange,
   breakpoint,
   onBreakpointChange,
   legacyData,
@@ -428,6 +430,8 @@ export function StudioCanvasWorkspace({
   pages: FlowPageOption[];
   targets: FlowEditorTargetOption[];
   theme?: Partial<ThemeTokens>;
+  animationsEnabled?: boolean;
+  onAnimationsChange?: (enabled: boolean) => void;
   breakpoint?: Breakpoint;
   onBreakpointChange?: (next: Breakpoint) => void;
   legacyData: LegacyPageData;
@@ -1329,6 +1333,17 @@ export function StudioCanvasWorkspace({
             <button type="button" onClick={() => changeZoom(zoom + 0.1)} disabled={zoom >= 4} aria-label="Phóng to" title="Phóng to">+</button>
             <button type="button" onClick={fitCanvas}>Vừa khung</button>
           </div>
+          <button
+            type="button"
+            data-animation-toggle
+            aria-pressed={animationsEnabled}
+            title="Bật hoặc tắt hiệu ứng fade khi xem trước"
+            onClick={() => onAnimationsChange?.(!animationsEnabled)}
+            className={`studio-v2-animation-toggle ${animationsEnabled ? "is-active" : ""}`}
+          >
+            <BsIcon name="stars" className="h-3.5 w-3.5" />
+            <span>Fade</span>
+          </button>
           <span className="studio-v2-stagebar-meta" data-body-height={surfaceMetrics.bodyHeight}>Body: {Math.round(surfaceMetrics.bodyHeight)}px</span>
         </div>
         <div

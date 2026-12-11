@@ -1,4 +1,4 @@
-import type { CanonicalPuckData } from "@builder/registry";
+import type { CanonicalPuckData, ThemeTokens } from "@builder/registry";
 import type { PageCodegenInput } from "./js-compiler";
 import { computeRelativeHref, routeToHtmlFilePath } from "./routes";
 
@@ -41,8 +41,9 @@ function rewriteInternalLinks(
 export function compileProjectHtmlPages(params: {
   pages: PageCodegenInput[];
   renderPageMarkup: (data: CanonicalPuckData) => string;
+  theme?: Partial<ThemeTokens>;
 }): CompiledHtmlFile[] {
-  const { pages, renderPageMarkup } = params;
+  const { pages, renderPageMarkup, theme } = params;
 
   const routeToFileMap = new Map<string, string>();
   for (const page of pages) {
@@ -102,7 +103,7 @@ export function compileProjectHtmlPages(params: {
   <title>${escapeHtml(pageTitle)}</title>${googleFontsTags}
   <link rel="stylesheet" href="${cssHref}" />
 </head>
-<body data-page-route="${escapeHtml(page.route)}">
+<body data-page-route="${escapeHtml(page.route)}"${theme?.animationsEnabled ? ' data-studio-animations="fade"' : ""}>
   ${markup}
   <script src="${jsHref}"></script>
 </body>

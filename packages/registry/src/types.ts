@@ -22,6 +22,7 @@ export interface ThemeTokens {
   textColor: string;
   fontFamily: string;
   borderRadius: string;
+  animationsEnabled?: boolean;
 }
 
 export const DEFAULT_THEME_TOKENS: ThemeTokens = {
@@ -30,6 +31,7 @@ export const DEFAULT_THEME_TOKENS: ThemeTokens = {
   textColor: "#0f172a",
   fontFamily: "Inter, system-ui, -apple-system, sans-serif",
   borderRadius: "12px",
+  animationsEnabled: false,
 };
 
 export interface FlowEditorPageOption {

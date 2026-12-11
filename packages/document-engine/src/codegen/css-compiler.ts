@@ -63,6 +63,18 @@ function buildRuntimeHelperCss(): string {
 `.trim();
 }
 
+function buildAnimationCss(enabled: boolean): string {
+  if (!enabled) return "";
+  return `
+@keyframes aiwb-fade-in { from { opacity: 0; } to { opacity: 1; } }
+body[data-studio-animations="fade"] > * {
+  animation: aiwb-fade-in 520ms cubic-bezier(.22, 1, .36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-studio-animations="fade"] > * { animation: none; }
+}`.trim();
+}
+
 export async function compileProjectCss(params: {
   htmlDocuments: string[];
   pages: PageCodegenInput[];
@@ -220,6 +232,7 @@ img { max-width: 100%; height: auto; }`;
     buildThemeCssVariables(theme),
     tailwindCss,
     customRules.join("\n"),
+    buildAnimationCss(Boolean(theme?.animationsEnabled)),
     buildRuntimeHelperCss(),
   ]
     .filter(Boolean)

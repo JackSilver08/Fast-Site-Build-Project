@@ -353,11 +353,18 @@
 .studio-v2-view-controls button:hover:not(:disabled) { background: #244065; }
 .studio-v2-view-controls button:disabled { opacity: .4; }
 .studio-v2-view-controls button:focus-visible, .studio-v2-zoom-slider input:focus-visible { outline: 2px solid #7da3ff; outline-offset: 2px; }
+.studio-v2-animation-toggle { display: inline-flex; min-height: 30px; flex-shrink: 0; align-items: center; gap: 5px; border: 1px solid rgba(148,163,184,.3); border-radius: 6px; padding: 4px 8px; background: #12243d; color: #94a3b8; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.studio-v2-animation-toggle:hover { background: #244065; color: #fff; }
+.studio-v2-animation-toggle.is-active { border-color: #7da3ff; background: #4f75ff; color: #fff; box-shadow: 0 0 0 2px rgba(79,117,255,.18); }
+.studio-v2-animation-toggle:focus-visible { outline: 2px solid #7da3ff; outline-offset: 2px; }
 .studio-v2-workspace.panels-hidden { grid-template-columns: minmax(0, 1fr); }
 .studio-v2-workspace.panels-hidden > :is(.studio-v2-layers, .studio-v2-inspector) { display: none; }
 .jetb-puck-shell[data-theme="sakura"] .studio-v2-view-controls :is(button, .studio-v2-zoom-slider) { background: #f7edf2; color: #493244; border-color: #e1ced9; }
 .jetb-puck-shell[data-theme="sakura"] .studio-v2-zoom-slider output { color: #493244; }
 .jetb-puck-shell[data-theme="sakura"] .studio-v2-view-controls button:hover:not(:disabled) { background: #ead7e3; }
+.jetb-puck-shell[data-theme="sakura"] .studio-v2-animation-toggle { background: #f7edf2; color: #654d5e; border-color: #e1ced9; }
+.jetb-puck-shell[data-theme="sakura"] .studio-v2-animation-toggle:hover { background: #ead7e3; color: #493244; }
+.jetb-puck-shell[data-theme="sakura"] .studio-v2-animation-toggle.is-active { background: #4f75ff; color: #fff; border-color: #4f75ff; }
 
 .studio-v2-panel-toggle { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #8ea5c2; }
 .studio-v2-panel-toggle:hover { background: rgba(79,117,255,.18); color: #dce8f6; }

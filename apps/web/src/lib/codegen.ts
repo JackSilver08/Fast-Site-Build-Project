@@ -103,6 +103,7 @@ export async function compileProjectBundle(params: {
 
   const htmlFiles = compileProjectHtmlPages({
     pages: pagesForHtml,
+    theme,
     renderPageMarkup: (data: CanonicalPuckData) =>
       renderToStaticMarkup(
         React.createElement(PuckRender, {

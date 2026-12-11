@@ -9,6 +9,7 @@ const ThemePatchSchema = z.object({
   textColor: z.string().max(40).optional(),
   fontFamily: z.string().max(80).optional(),
   borderRadius: z.string().max(30).optional(),
+  animationsEnabled: z.boolean().optional(),
 });
 
 const UpdateProjectSchema = z.object({

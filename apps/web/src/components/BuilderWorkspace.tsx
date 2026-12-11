@@ -870,6 +870,8 @@ export function BuilderWorkspace({
               breakpoint={activeViewport}
               onBreakpointChange={setActiveViewport}
               legacyData={data as unknown as LegacyPageData}
+              animationsEnabled={Boolean(theme.animationsEnabled)}
+              onAnimationsChange={(enabled) => handleUpdateTheme({ ...theme, animationsEnabled: enabled })}
               onDocumentChange={handleEditorChange}
             />
           )}

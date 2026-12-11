@@ -105,6 +105,7 @@ export async function renderFullStaticSite(params: {
 
   const htmlFiles = compileProjectHtmlPages({
     pages: pagesForHtml,
+    theme,
     renderPageMarkup: (data: CanonicalPuckData) =>
       renderToStaticMarkup(
         React.createElement(PuckRender, {

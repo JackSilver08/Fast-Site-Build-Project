@@ -434,13 +434,14 @@ export function StudioCanvasWorkspace({
   const [bounds, setBounds] = useState<Record<NodeId, Bounds>>({});
   const [renderedHeight, setRenderedHeight] = useState(snapshot.document.page.height);
   const [zoom, setZoomValue] = useState(1);
+  const [autoFitPending, setAutoFitPending] = useState(true);
   const [panelsHidden, setPanelsHidden] = useState(false);
   const viewport = { zoom, panX: 0, panY: 0 };
   const getInteractionViewport = () => {
     const rect = renderRootRef.current?.getBoundingClientRect();
     return { zoom, panX: rect?.left ?? 0, panY: rect?.top ?? 0 };
   };
-  const changeZoom = (value: number, fit = false) => {
+  const changeZoom = useCallback((value: number, fit = false) => {
     const next = Math.max(0.01, Math.min(4, Math.round(value * 100) / 100));
     const scroller = artboardRef.current;
     const surface = renderRootRef.current;
@@ -458,8 +459,8 @@ export function StudioCanvasWorkspace({
       scroller.scrollLeft += updated.left + x * next - centerX;
       scroller.scrollTop += updated.top + y * next - centerY;
     });
-  };
-  const fitCanvas = () => {
+  }, [zoom]);
+  const fitCanvas = useCallback(() => {
     const scroller = artboardRef.current;
     if (!scroller) return;
     const style = getComputedStyle(scroller);
@@ -468,7 +469,20 @@ export function StudioCanvasWorkspace({
     const pageHeight = renderRootRef.current?.offsetHeight || renderedHeight;
     changeZoom(Math.min(width / surfaceMetrics.viewportWidth, height / pageHeight), true);
     if (Math.abs(zoom - Math.min(width / surfaceMetrics.viewportWidth, height / pageHeight)) < 0.005) scroller.scrollTo({ left: 0, top: 0 });
-  };
+  }, [changeZoom, renderedHeight, surfaceMetrics.viewportWidth, zoom]);
+
+  useEffect(() => {
+    setAutoFitPending(true);
+  }, [activeBreakpoint]);
+
+  useEffect(() => {
+    if (!autoFitPending) return;
+    const frame = requestAnimationFrame(() => {
+      fitCanvas();
+      setAutoFitPending(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [autoFitPending, fitCanvas]);
   const transientFrameRef = useRef<number | null>(null);
   const [renamingId, setRenamingId] = useState<NodeId | null>(null);
   const [renameValue, setRenameValue] = useState("");

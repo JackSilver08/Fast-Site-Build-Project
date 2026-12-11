@@ -844,6 +844,11 @@ export function BuilderWorkspace({
           <button type="button" disabled={isExporting} onClick={() => void handleExportZip()} className="inline-flex items-center gap-1 rounded-md bg-[#4f75ff] px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-[#3d64f5] disabled:opacity-50">
             <BsIcon name="download" className="h-3.5 w-3.5" /> {isExporting ? "Đang xuất..." : "Xuất ZIP"}
           </button>
+          {exportError && (
+            <span title={exportError} className="inline-flex max-w-40 items-center gap-1 truncate rounded-md border border-red-500/40 bg-red-500/10 px-2 py-1.5 text-[10px] font-medium text-red-300">
+              <BsIcon name="exclamation-circle" className="h-3.5 w-3.5 shrink-0" /> Xuất ZIP lỗi
+            </span>
+          )}
           <ThemeSwitcher theme={studioTheme} onChange={selectStudioTheme} />
           <button type="button" onClick={() => setShowAiPanel((prev) => !prev)} className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700">
             <BsIcon name="stars" className="h-3 w-3 text-[#4f75ff]" /> <span className="hidden lg:inline">AI</span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BsIcon, type BsIconName } from "./bs-icons";
 
 export interface CodeWorkspaceFile {
@@ -49,7 +49,11 @@ export function CodeWorkspace({
     css: true,
     js: true,
   });
-  const activeFile = files.find((file) => file.path === activePath) ?? files[0];
+  const [openPaths, setOpenPaths] = useState<string[]>([]);
+  const openFiles = openPaths
+    .map((path) => files.find((file) => file.path === path))
+    .filter((file): file is CodeWorkspaceFile => Boolean(file));
+  const activeFile = openFiles.find((file) => file.path === activePath);
   const lines = activeFile?.content.split("\n") ?? [];
   const folders = useMemo(
     () => Array.from(new Set(files.map((file) => folderFor(file.path)).filter(Boolean))).sort(),
@@ -59,6 +63,23 @@ export function CodeWorkspace({
   const toggleFolder = (folder: string) => {
     setExpandedFolders((current) => ({ ...current, [folder]: !current[folder] }));
   };
+  const selectFile = (path: string) => {
+    setOpenPaths((current) => current.includes(path) ? current : [...current, path]);
+    onSelectFile(path);
+  };
+  const closeFile = (path: string) => {
+    setOpenPaths((current) => {
+      const index = current.indexOf(path);
+      const next = current.filter((item) => item !== path);
+      if (activePath === path) onSelectFile(next[index - 1] ?? next[index] ?? "");
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const available = new Set(files.map((file) => file.path));
+    setOpenPaths((current) => current.filter((path) => available.has(path)));
+  }, [files]);
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#080d1b] text-slate-200">
@@ -89,7 +110,7 @@ export function CodeWorkspace({
           <div className="min-h-0 flex-1 overflow-y-auto py-2">
             <div className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">website</div>
             {rootFiles.map((file) => (
-              <FileRow key={file.path} file={file} active={file.path === activePath} depth={0} onSelect={onSelectFile} />
+              <FileRow key={file.path} file={file} active={file.path === activePath} depth={0} onSelect={selectFile} />
             ))}
             {folders.map((folder) => {
               const folderFiles = files.filter((file) => folderFor(file.path) === folder);
@@ -102,7 +123,7 @@ export function CodeWorkspace({
                     <span>{folder}/</span>
                   </button>
                   {open && folderFiles.map((file) => (
-                    <FileRow key={file.path} file={file} active={file.path === activePath} depth={1} onSelect={onSelectFile} />
+                    <FileRow key={file.path} file={file} active={file.path === activePath} depth={1} onSelect={selectFile} />
                   ))}
                 </div>
               );
@@ -115,12 +136,24 @@ export function CodeWorkspace({
 
         <main className="flex min-w-0 flex-1 flex-col bg-[#0a1020]">
           <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-slate-800 bg-[#0c1427] px-3 pt-2">
-            {files.map((file) => (
-              <button key={file.path} type="button" onClick={() => onSelectFile(file.path)} className={`group inline-flex shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-3 py-2 text-xs ${file.path === activePath ? "border-slate-800 bg-[#0a1020] text-white" : "border-transparent text-slate-500 hover:text-slate-300"}`}>
-                <BsIcon name={fileIcon(file.kind)} className={`h-3.5 w-3.5 ${file.kind === "css" ? "text-sky-400" : file.kind === "javascript" ? "text-amber-300" : "text-orange-300"}`} />
-                {file.path}
-              </button>
+            {openFiles.map((file) => (
+              <div key={file.path} className={`group inline-flex shrink-0 items-center rounded-t-md border border-b-0 text-xs ${file.path === activePath ? "border-slate-800 bg-[#0a1020] text-white" : "border-transparent text-slate-500"}`}>
+                <button type="button" onClick={() => selectFile(file.path)} className="inline-flex items-center gap-1.5 px-3 py-2 hover:text-slate-300">
+                  <BsIcon name={fileIcon(file.kind)} className={`h-3.5 w-3.5 ${file.kind === "css" ? "text-sky-400" : file.kind === "javascript" ? "text-amber-300" : "text-orange-300"}`} />
+                  <span>{file.path}</span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Đóng ${file.path}`}
+                  title="Đóng tệp"
+                  onClick={() => closeFile(file.path)}
+                  className="mr-1 inline-flex h-5 w-5 items-center justify-center rounded text-slate-500 opacity-70 hover:bg-slate-700 hover:text-white group-hover:opacity-100"
+                >
+                  <BsIcon name="x-lg" className="h-2.5 w-2.5" />
+                </button>
+              </div>
             ))}
+            {openFiles.length === 0 && <span className="px-3 py-2 text-xs text-slate-600">Chọn tệp trong Explorer để mở</span>}
           </div>
 
           <div className="min-h-0 flex-1 overflow-auto">
@@ -140,7 +173,7 @@ export function CodeWorkspace({
                 <pre className="m-0 px-5 py-4 text-slate-200"><code>{activeFile.content}</code></pre>
               </div>
             ) : (
-              <div className="p-6 text-sm text-slate-500">Chưa có mã nguồn để hiển thị.</div>
+              <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">Chọn một tệp trong Explorer để xem mã nguồn.</div>
             )}
           </div>
           <div className="flex shrink-0 items-center justify-between border-t border-slate-800 bg-[#0c1427] px-4 py-1.5 text-[10px] text-slate-500">

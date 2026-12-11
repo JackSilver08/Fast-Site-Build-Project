@@ -95,6 +95,14 @@ export function legacyPageToCanvasDocument(
   ): string => {
     const id = stableId(item, path, used);
     const props = structuredClone(item.props ?? {});
+    if (
+      item.type === "NavLink" &&
+      (props.href === undefined || props.href === "#") &&
+      typeof props.label === "string" &&
+      /^https?:\/\//i.test(props.label)
+    ) {
+      props.href = props.label;
+    }
     const frame = frameFromProps(props);
     const responsive = extractResponsiveOverrides(props);
     const layer = extractLayerMeta(props);

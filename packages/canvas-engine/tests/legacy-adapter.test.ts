@@ -68,6 +68,27 @@ test("round-trips responsive page heights for tablet and mobile", () => {
   assert.deepEqual(restored.page.responsiveHeights, { tablet: 1800, mobile: 1200 });
 });
 
+test("normalizes legacy social footer URLs stored as link labels", () => {
+  const document = legacyPuckToCanvasDocument({
+    content: [{
+      type: "Footer",
+      props: {
+        id: "footer",
+        links: [{
+          type: "NavLink",
+          props: {
+            id: "facebook-link",
+            label: "https://www.facebook.com/example/",
+            href: "#",
+          },
+        }],
+      },
+    }],
+  }, { id: "social-footer" });
+
+  assert.equal(document.nodes["facebook-link"]?.props.href, "https://www.facebook.com/example/");
+});
+
 test("preserves an uploaded ImageBlock as a freeform node with editable corners", () => {
   const document = legacyPuckToCanvasDocument({
     content: [{

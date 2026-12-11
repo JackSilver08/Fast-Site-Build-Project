@@ -106,7 +106,15 @@ export function legacyPuckToCanvasDocument(
   const used = new Set<string>();
   const visit = (item: LegacyComponentData, parentId: string | null, path: string, freeformParent: boolean, slotName?: string): string => {
     const id = getStableId(item, path, used);
-    const props = item.props ?? {};
+    const props = { ...(item.props ?? {}) };
+    if (
+      item.type === "NavLink" &&
+      (props.href === undefined || props.href === "#") &&
+      typeof props.label === "string" &&
+      /^https?:\/\//i.test(props.label)
+    ) {
+      props.href = props.label;
+    }
     const frame = getFrame(props);
     const responsive = extractResponsiveOverrides(props);
     const layer = extractLayerMeta(props);

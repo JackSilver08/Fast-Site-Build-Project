@@ -457,25 +457,31 @@ export function StudioCanvasWorkspace({
       y: (clientY - (rect?.top ?? 0)) / zoom,
     };
   };
-  const changeZoom = useCallback((value: number, fit = false) => {
+  const changeZoom = useCallback((value: number, fit = false, anchor?: { clientX: number; clientY: number }) => {
     const next = Math.max(0.01, Math.min(4, Math.round(value * 100) / 100));
     const scroller = artboardRef.current;
     const surface = renderRootRef.current;
     if (!scroller || !surface || next === zoom) return;
     const bounds = scroller.getBoundingClientRect();
-    const centerX = bounds.left + scroller.clientWidth / 2;
-    const centerY = bounds.top + scroller.clientHeight / 2;
+    const anchorX = anchor?.clientX ?? bounds.left + scroller.clientWidth / 2;
+    const anchorY = anchor?.clientY ?? bounds.top + scroller.clientHeight / 2;
     const rect = surface.getBoundingClientRect();
-    const x = (centerX - rect.left) / zoom;
-    const y = (centerY - rect.top) / zoom;
+    const x = (anchorX - rect.left) / zoom;
+    const y = (anchorY - rect.top) / zoom;
     setZoomValue(next);
     requestAnimationFrame(() => {
       if (fit) { scroller.scrollTo({ left: 0, top: 0 }); return; }
       const updated = surface.getBoundingClientRect();
-      scroller.scrollLeft += updated.left + x * next - centerX;
-      scroller.scrollTop += updated.top + y * next - centerY;
+      scroller.scrollLeft += updated.left + x * next - anchorX;
+      scroller.scrollTop += updated.top + y * next - anchorY;
     });
   }, [zoom]);
+  const handleCanvasWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const factor = event.deltaY < 0 ? 1.1 : 0.9;
+    changeZoom(zoom * factor, false, { clientX: event.clientX, clientY: event.clientY });
+  }, [changeZoom, zoom]);
   const fitCanvas = useCallback(() => {
     const scroller = artboardRef.current;
     if (!scroller) return;
@@ -1290,9 +1296,10 @@ export function StudioCanvasWorkspace({
           </div>
           <div className="studio-v2-view-controls" role="group" aria-label="Điều khiển hiển thị canvas">
             <button type="button" onClick={() => changeZoom(zoom - 0.1)} disabled={zoom <= 0.01} aria-label="Thu nhỏ" title="Thu nhỏ">−</button>
-            <select aria-label="Tỷ lệ thu phóng" value={Math.round(zoom * 100)} onChange={(event) => changeZoom(Number(event.target.value) / 100)}>
-              {[...new Set([25, 50, 75, 100, 125, 150, 200, 300, 400, Math.round(zoom * 100)])].sort((a, b) => a - b).map(value => <option key={value} value={value}>{value}%</option>)}
-            </select>
+            <label className="studio-v2-zoom-slider" title="Kéo để thay đổi tỷ lệ hoặc giữ Ctrl và lăn chuột trên canvas">
+              <input type="range" min="1" max="400" step="1" value={Math.round(zoom * 100)} aria-label="Tỷ lệ thu phóng" onChange={(event) => changeZoom(Number(event.target.value) / 100)} />
+              <output>{Math.round(zoom * 100)}%</output>
+            </label>
             <button type="button" onClick={() => changeZoom(zoom + 0.1)} disabled={zoom >= 4} aria-label="Phóng to" title="Phóng to">+</button>
             <button type="button" onClick={fitCanvas}>Vừa khung</button>
           </div>
@@ -1301,6 +1308,7 @@ export function StudioCanvasWorkspace({
         <div
           ref={artboardRef}
           className="studio-v2-viewport"
+          onWheelCapture={handleCanvasWheel}
           onPointerDownCapture={handlePointerDown}
           onPointerMoveCapture={handlePointerMove}
           onPointerUpCapture={handlePointerUp}
